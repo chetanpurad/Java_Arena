@@ -36,7 +36,9 @@ def exam_brief(exam):
         'duration_minutes': exam.duration_minutes, 'total_marks': exam.total_marks,
         'passing_marks': exam.passing_marks, 'max_attempts': exam.max_attempts,
         'negative_marks': exam.negative_marks, 'kind': exam.kind, 'phase': exam.phase(),
-        'question_count': len(exam.exam_questions.all()),
+        'question_count': exam.questions_per_student,       # what each student sees
+        'pool_count': len(exam.exam_questions.all()),         # what faculty selected
+        'mcq_pick': exam.mcq_pick, 'coding_pick': exam.coding_pick,
         'require_fullscreen': exam.require_fullscreen, 'max_violations': exam.max_violations,
     }
 
@@ -92,7 +94,8 @@ def _apply_exam_payload(exam, data, creating):
                 errors[key] = 'Enter a valid date and time.'
             else:
                 setattr(exam, key, dt if timezone.is_aware(dt) else timezone.make_aware(dt))
-    for key, lo, hi in (('duration_minutes', 1, 600), ('max_attempts', 1, 10), ('max_violations', 0, 20)):
+    for key, lo, hi in (('duration_minutes', 1, 600), ('max_attempts', 1, 10), ('max_violations', 0, 20),
+                        ('mcq_pick', 0, 500), ('coding_pick', 0, 100)):
         if key in data:
             try:
                 value = int(data[key])
@@ -189,7 +192,10 @@ class FacultyExamDetailView(APIView):
     @transaction.atomic
     def patch(self, request, pk):
         exam = get_object_or_404(Exam, pk=pk)
+        before = (exam.mcq_pick, exam.coding_pick)
         _apply_exam_payload(exam, request.data, creating=False)
+        if (exam.mcq_pick, exam.coding_pick) != before and exam.attempts.exists():
+            raise ValidationError({'questions': 'The number of questions shown to each student cannot be changed after students have started.'})
         exam.save()
         if 'questions' in request.data:
             if exam.attempts.exists():
@@ -221,6 +227,8 @@ class FacultyExamPublishView(APIView):
                 raise ValidationError({'detail': 'Add at least one question before publishing.'})
             if exam.end_at <= timezone.now():
                 raise ValidationError({'detail': 'The end time is in the past. Update the schedule first.'})
+            if exam.pool_problem():
+                raise ValidationError({'detail': exam.pool_problem()})
             if exam.passing_marks > exam.total_marks:
                 raise ValidationError({'detail': 'Passing marks cannot exceed total marks.'})
         exam.status = 'published' if publish else 'draft'
@@ -377,10 +385,12 @@ class FacultyExamResultsView(APIView):
         for i, eq in enumerate(_loaded_questions(exam), start=1):
             s = stats.get(eq.id, {'answered': 0, 'correct': 0, 'marks': Decimal('0')})
             q = eq.mcq or eq.coding
+            # With a question pool, a question is only seen by the students who drew it.
+            seen = sum(1 for a in attempts if eq.id in a.question_order)
             questions.append({'number': i, 'type': 'mcq' if eq.mcq_id else 'coding', 'marks': eq.marks,
                               'title': q.statement[:120] if eq.mcq_id else q.title, 'answered': s['answered'],
-                              'correct': s['correct'], 'attempts': len(attempts),
-                              'average_marks': round(float(s['marks']) / len(attempts), 2) if attempts else 0})
+                              'correct': s['correct'], 'attempts': seen,
+                              'average_marks': round(float(s['marks']) / seen, 2) if seen else 0})
         return Response({'exam': exam_brief(exam), 'summary': summary, 'attempts': rows, 'questions': questions})
 
 
@@ -579,6 +589,8 @@ class StudentAttemptRunView(APIView):
         if not attempt.accepts_answers:
             return Response({'detail': 'Time is up. This attempt no longer accepts answers.'}, status=409)
         eq = get_object_or_404(_loaded_questions(attempt.exam), pk=request.data.get('exam_question'), coding__isnull=False)
+        if eq.id not in attempt.question_order:
+            return Response({'detail': 'This question is not part of your examination.'}, status=404)
         code = read_code(request)
         try:
             if request.data.get('custom_input') is not None:

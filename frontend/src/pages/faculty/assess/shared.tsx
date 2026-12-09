@@ -38,6 +38,7 @@ export interface CodingProblem {
 export type ExamKind = 'mcq' | 'coding' | 'mixed' | 'empty';
 export type ExamPhase = 'draft' | 'upcoming' | 'active' | 'completed';
 export interface ExamBrief {
+  mcq_pick: number; coding_pick: number; pool_count: number;      // question pool: pool_count selected, question_count shown per student
   id: number; title: string; instructions: string; semester: number | null; section: string; start_at: string; end_at: string;
   duration_minutes: number; total_marks: string | number; passing_marks: string | number; max_attempts: number;
   negative_marks: string | number; kind: ExamKind; phase: ExamPhase; question_count: number;

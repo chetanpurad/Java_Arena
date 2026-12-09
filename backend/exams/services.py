@@ -35,11 +35,10 @@ def start_attempt(exam: Exam, student):
             raise ExamError('This examination is not open right now.', 403)
         if len(attempts) >= exam.max_attempts:
             raise ExamError('You have used all your attempts for this examination.', 403)
-        order = list(exam.exam_questions.values_list('id', flat=True))
+        # Each student gets their own random draw from the question pool.
+        order = exam.draw_questions()
         if not order:
             raise ExamError('This examination has no questions.', 409)
-        if exam.shuffle_questions:
-            random.shuffle(order)
         deadline = min(now + timedelta(minutes=exam.duration_minutes), exam.end_at)
         return ExamAttempt.objects.create(exam=exam, student=student, attempt_no=len(attempts) + 1,
                                           deadline_at=deadline, question_order=order,
@@ -208,6 +207,8 @@ def rescore(attempt):
 def save_answer(attempt, exam_question, data):
     if not attempt.accepts_answers:
         raise ExamError('Time is up. This attempt no longer accepts answers.', 409)
+    if exam_question.id not in attempt.question_order:
+        raise ExamError('This question is not part of your examination.', 404)   # not in this student's draw
     ans, _ = StudentAnswer.objects.get_or_create(attempt=attempt, exam_question=exam_question)
     if exam_question.mcq_id and 'selected_options' in data:
         valid = set(exam_question.mcq.options.values_list('id', flat=True))

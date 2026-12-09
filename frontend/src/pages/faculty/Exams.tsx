@@ -105,7 +105,7 @@ export default function Exams() {
                       <Td className="whitespace-nowrap text-dim"><div>{formatDate(e.start_at)}</div><div className="text-faint">to {formatDate(e.end_at)}</div></Td>
                       <Td className="tabular whitespace-nowrap text-right">{formatDuration(e.duration_minutes)}</Td>
                       <Td className="tabular text-right">{num(e.total_marks)}</Td>
-                      <Td className="tabular text-right">{e.question_count}</Td>
+                      <Td className="tabular whitespace-nowrap text-right">{e.question_count}{e.pool_count > e.question_count && <span className="text-faint"> of {e.pool_count}</span>}</Td>
                       <Td className="tabular text-right">{e.attempt_count}</Td>
                       <Td><PhaseBadge phase={e.phase} /></Td>
                       <Td onClick={(ev) => ev.stopPropagation()}>

@@ -26,6 +26,10 @@ class Exam(models.Model):
     negative_marks = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     max_attempts = models.PositiveSmallIntegerField(default=1)
     status = models.CharField(max_length=10, choices=STATUS, default='draft', db_index=True)
+    # Question pool: faculty select many questions; each student is shown a random few of them.
+    # 0 = show every selected question of that kind.
+    mcq_pick = models.PositiveSmallIntegerField(default=0)
+    coding_pick = models.PositiveSmallIntegerField(default=0)
     # Proctoring: the attempt must be taken in full-screen mode, and every integrity
     # violation (leaving full screen, switching tab/window, copy/paste...) is recorded.
     require_fullscreen = models.BooleanField(default=True)
@@ -44,9 +48,50 @@ class Exam(models.Model):
     def __str__(self):
         return self.title
 
+    def pool(self):
+        """(all MCQ exam-questions, all coding exam-questions) in display order."""
+        qs = list(self.exam_questions.all())
+        return [q for q in qs if q.mcq_id], [q for q in qs if q.coding_id]
+
+    def drawn_count(self, kind_questions, pick):
+        return pick if 0 < pick < len(kind_questions) else len(kind_questions)
+
+    @property
+    def questions_per_student(self):
+        mcqs, coding = self.pool()
+        return self.drawn_count(mcqs, self.mcq_pick) + self.drawn_count(coding, self.coding_pick)
+
     @property
     def total_marks(self):
-        return sum((q.marks for q in self.exam_questions.all()), Decimal('0'))
+        """Marks each student is examined for. When a random subset is drawn, every question of that
+        kind carries the same marks (checked on publish), so the total is the same for everyone."""
+        total = Decimal('0')
+        for questions, pick in zip(self.pool(), (self.mcq_pick, self.coding_pick)):
+            n = self.drawn_count(questions, pick)
+            total += sum((q.marks for q in questions), Decimal('0')) if n == len(questions) else questions[0].marks * n
+        return total
+
+    def draw_questions(self):
+        """Exam-question ids for one student's attempt: a random subset per kind, MCQs first."""
+        import random
+        order = []
+        for questions, pick in zip(self.pool(), (self.mcq_pick, self.coding_pick)):
+            n = self.drawn_count(questions, pick)
+            chosen = questions if n == len(questions) else sorted(random.sample(questions, n), key=lambda q: (q.order, q.id))
+            if self.shuffle_questions:
+                chosen = random.sample(chosen, len(chosen))
+            order += [q.id for q in chosen]
+        return order
+
+    def pool_problem(self):
+        """Why this examination's random selection is not valid yet, or ''."""
+        for label, questions, pick in zip(('MCQ', 'coding'), self.pool(), (self.mcq_pick, self.coding_pick)):
+            if pick > len(questions):
+                return f'You asked to show {pick} {label} questions per student but selected only {len(questions)}.'
+            if 0 < pick < len(questions) and len({q.marks for q in questions}) > 1:
+                return (f'When students get a random {pick} of {len(questions)} {label} questions, all {label} questions '
+                        f'must carry the same marks so every student is examined for the same total.')
+        return ''
 
     @property
     def kind(self):

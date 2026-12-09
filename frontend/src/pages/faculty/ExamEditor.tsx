@@ -15,7 +15,7 @@ import { QuestionPicker, StudentPicker, type PickedQuestion } from './assess/exa
 interface FormState {
   title: string; instructions: string; semester: string; section: string; start_at: string; end_at: string;
   duration_minutes: string; max_attempts: string; passing_marks: string; negative_marks: string;
-  shuffle_questions: boolean; allow_review: boolean; require_fullscreen: boolean; max_violations: string;
+  shuffle_questions: boolean; allow_review: boolean; require_fullscreen: boolean; max_violations: string; mcq_pick: string; coding_pick: string;
 }
 
 function defaults(): FormState {
@@ -24,7 +24,7 @@ function defaults(): FormState {
   const end = new Date(start.getTime() + 2 * 3600 * 1000);
   return {
     title: '', instructions: '', semester: '', section: '', start_at: toLocalInput(start.toISOString()), end_at: toLocalInput(end.toISOString()),
-    duration_minutes: '60', max_attempts: '1', passing_marks: '0', negative_marks: '0', shuffle_questions: false, allow_review: false, require_fullscreen: true, max_violations: '1',
+    duration_minutes: '60', max_attempts: '1', passing_marks: '0', negative_marks: '0', shuffle_questions: false, allow_review: false, require_fullscreen: true, max_violations: '1', mcq_pick: '', coding_pick: '',
   };
 }
 
@@ -35,6 +35,7 @@ function fromDetail(d: ExamDetail): FormState {
     max_attempts: String(d.max_attempts), passing_marks: num(d.passing_marks), negative_marks: num(d.negative_marks),
     shuffle_questions: d.shuffle_questions, allow_review: d.allow_review,
     require_fullscreen: d.require_fullscreen, max_violations: String(d.max_violations),
+    mcq_pick: d.mcq_pick ? String(d.mcq_pick) : '', coding_pick: d.coding_pick ? String(d.coding_pick) : '',
   };
 }
 
@@ -79,11 +80,30 @@ export default function ExamEditor() {
     return next;
   });
 
+  // Question pool: when "shown to each student" is smaller than the number selected, every student
+  // gets a different random selection of that size.
   const totals = useMemo(() => {
-    const mcq = questions.filter((q) => q.type === 'mcq').length;
-    const total = questions.reduce((s, q) => s + (Number(q.marks) || 0), 0);
-    return { mcq, coding: questions.length - mcq, total: Math.round(total * 100) / 100 };
-  }, [questions]);
+    let total = 0, shown = 0, problem = '';
+    const counts = { mcq: 0, coding: 0 };
+    for (const kind of ['mcq', 'coding'] as const) {
+      const group = questions.filter((q) => q.type === kind);
+      const pick = Number(kind === 'mcq' ? form.mcq_pick : form.coding_pick) || 0;
+      const label = kind === 'mcq' ? 'MCQ' : 'coding';
+      counts[kind] = group.length;
+      if (pick > group.length) problem ||= `You asked to show ${pick} ${label} questions per student but selected only ${group.length}.`;
+      if (pick > 0 && pick < group.length) {
+        if (new Set(group.map((q) => Number(q.marks))).size > 1) {
+          problem ||= `Give every ${label} question the same marks: students get a random ${pick} of ${group.length}, and everyone must be examined for the same total.`;
+        }
+        total += pick * (Number(group[0].marks) || 0);
+        shown += pick;
+      } else {
+        total += group.reduce((s, q) => s + (Number(q.marks) || 0), 0);
+        shown += group.length;
+      }
+    }
+    return { ...counts, shown, problem, total: Math.round(total * 100) / 100 };
+  }, [questions, form.mcq_pick, form.coding_pick]);
   const passingTooHigh = questions.length > 0 && Number(form.passing_marks) > totals.total;
 
   const validate = () => {
@@ -99,6 +119,7 @@ export default function ExamEditor() {
     if (form.passing_marks === '' || Number.isNaN(Number(form.passing_marks)) || Number(form.passing_marks) < 0) er.passing_marks = 'Enter a valid number.';
     if (form.negative_marks === '' || Number.isNaN(Number(form.negative_marks)) || Number(form.negative_marks) < 0) er.negative_marks = 'Enter a valid number.';
     if (!locked && questions.some((q) => !(Number(q.marks) >= 0.25))) er.questions = 'Every question needs marks of at least 0.25.';
+    if (!locked && !er.questions && totals.problem) er.questions = totals.problem;
     return er;
   };
 
@@ -109,7 +130,8 @@ export default function ExamEditor() {
         start_at: fromLocalInput(form.start_at), end_at: fromLocalInput(form.end_at), duration_minutes: Number(form.duration_minutes),
         max_attempts: Number(form.max_attempts), passing_marks: form.passing_marks, negative_marks: form.negative_marks,
         shuffle_questions: form.shuffle_questions, allow_review: form.allow_review,
-        require_fullscreen: form.require_fullscreen, max_violations: Number(form.max_violations) || 0, student_ids: students.map((s) => s.id),
+        require_fullscreen: form.require_fullscreen, max_violations: Number(form.max_violations) || 0,
+        ...(locked ? {} : { mcq_pick: Number(form.mcq_pick) || 0, coding_pick: Number(form.coding_pick) || 0 }), student_ids: students.map((s) => s.id),
       };
       if (!locked) payload.questions = questions.map((q) => ({ type: q.type, id: q.id, marks: q.marks }));
       let saved = isNew ? await api.post<ExamDetail>('/api/exams/faculty/', payload) : await api.patch<ExamDetail>(`/api/exams/faculty/${id}/`, payload);
@@ -271,7 +293,21 @@ export default function ExamEditor() {
         <div className="space-y-6">
           <Card className="overflow-hidden">
             <CardHeader title="Selected questions"
-              description={<span className="tabular">{questions.length} question{questions.length === 1 ? '' : 's'} - {totals.mcq} MCQ, {totals.coding} coding - {totals.total} total marks</span>} />
+              description={<span className="tabular">{questions.length} selected ({totals.mcq} MCQ, {totals.coding} coding)
+                {totals.shown !== questions.length && <> - each student gets <strong className="text-fg">{totals.shown}</strong> at random</>} - {totals.total} total marks</span>} />
+            <div className="grid gap-4 border-b bg-subtle/40 px-5 py-4 sm:grid-cols-2">
+              <Field label="MCQs shown to each student" hint={`Of the ${totals.mcq} selected. Leave empty to show all.`}>
+                <Input type="number" min={0} max={totals.mcq || undefined} placeholder="All" value={form.mcq_pick} disabled={locked}
+                  onChange={(e) => set('mcq_pick', e.target.value)} className="max-w-[8rem]" />
+              </Field>
+              <Field label="Coding questions shown to each student" hint={`Of the ${totals.coding} selected. Leave empty to show all.`}>
+                <Input type="number" min={0} max={totals.coding || undefined} placeholder="All" value={form.coding_pick} disabled={locked}
+                  onChange={(e) => set('coding_pick', e.target.value)} className="max-w-[8rem]" />
+              </Field>
+              <p className="text-xs text-dim sm:col-span-2">Select more questions than you show, and every student receives a different random selection.
+                For example, select 10 MCQs and show 3.</p>
+            </div>
+            {!locked && totals.problem && !errors.questions && <Alert tone="warning" className="m-5 mb-0">{totals.problem}</Alert>}
             {locked && <Alert tone="warning" className="m-5 mb-0" title="Questions are locked">Students have already started this examination, so its questions and marks can no longer be changed.</Alert>}
             {errors.questions && <Alert tone="danger" className="m-5 mb-0">{errors.questions}</Alert>}
             {questions.length === 0 ? (

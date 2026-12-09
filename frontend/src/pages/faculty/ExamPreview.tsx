@@ -63,7 +63,7 @@ export default function ExamPreview() {
               <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
                 <Fact icon={Clock} label="Duration" value={formatDuration(exam.duration_minutes)} />
                 <Fact icon={Trophy} label="Total marks" value={`${num(exam.total_marks)} (pass: ${num(exam.passing_marks)})`} />
-                <Fact icon={ListChecks} label="Questions" value={String(exam.question_count)} />
+                <Fact icon={ListChecks} label="Questions" value={exam.pool_count > exam.question_count ? `${exam.question_count} of ${exam.pool_count} (random)` : String(exam.question_count)} />
                 <Fact icon={FileQuestion} label="Attempts allowed" value={String(exam.max_attempts)} />
               </div>
               {Number(exam.negative_marks) > 0 && <p className="mt-4 text-xs text-dim">Negative marking: {num(exam.negative_marks)} marks are deducted for each wrong MCQ answer.</p>}
@@ -73,6 +73,12 @@ export default function ExamPreview() {
               </div>
             </Card>
 
+            {exam.pool_count > exam.question_count && (
+              <Alert tone="info" title="Question pool" className="mb-6">
+                All {exam.pool_count} selected questions are listed below. Each student is shown a random {exam.question_count} of them
+                {exam.mcq_pick > 0 && exam.coding_pick > 0 ? ` (${exam.mcq_pick} MCQ and ${exam.coding_pick} coding)` : ''}, so different students get different questions.
+              </Alert>
+            )}
             {exam.questions.length === 0 ? (
               <Card><EmptyState icon={ListChecks} title="This examination has no questions yet" description="Add questions in the editor before publishing."
                 action={<Link to={`/faculty/exams/${id}`}><Button variant="primary">Add questions</Button></Link>} /></Card>

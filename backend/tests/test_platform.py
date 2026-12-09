@@ -417,6 +417,53 @@ class ExamTests(Base):
         self.assertEqual(first.get('/api/auth/me/').status_code, 403)     # the earlier device is signed out
         self.assertEqual(second.get('/api/auth/me/').status_code, 200)
 
+    def test_question_pool_gives_each_student_a_random_subset(self):
+        now = timezone.now()
+        exam = Exam.objects.create(title='Pool', start_at=now - timedelta(minutes=5), end_at=now + timedelta(hours=2),
+                                   duration_minutes=30, status='draft', mcq_pick=2, max_attempts=10)
+        pool = []
+        for i in range(6):
+            m = MCQQuestion.objects.create(statement=f'Q{i}', marks=1)
+            good = MCQOption.objects.create(question=m, text='yes', is_correct=True)
+            MCQOption.objects.create(question=m, text='no')
+            pool.append((ExamQuestion.objects.create(exam=exam, mcq=m, marks=2, order=i), good))
+        f = self.client_for(self.faculty)
+        # Unequal marks inside a randomly drawn group are refused, so every student has the same total.
+        ExamQuestion.objects.filter(pk=pool[0][0].pk).update(marks=5)
+        self.assertEqual(f.post(f'/api/exams/faculty/{exam.id}/publish/', {'publish': True}, format='json').status_code, 400)
+        ExamQuestion.objects.filter(pk=pool[0][0].pk).update(marks=2)
+        self.assertEqual(f.patch(f'/api/exams/faculty/{exam.id}/', {'mcq_pick': 9}, format='json').status_code, 200)
+        self.assertEqual(f.post(f'/api/exams/faculty/{exam.id}/publish/', {'publish': True}, format='json').status_code, 400)   # 9 of 6
+        f.patch(f'/api/exams/faculty/{exam.id}/', {'mcq_pick': 2}, format='json')
+        published = f.post(f'/api/exams/faculty/{exam.id}/publish/', {'publish': True}, format='json').json()
+        self.assertEqual((published['question_count'], published['pool_count'], Decimal(published['total_marks'])), (2, 6, Decimal('4')))
+
+        draws = set()
+        for student in (self.student, self.other):
+            c = self.client_for(student)
+            listed = [e for e in c.get('/api/exams/').json() if e['id'] == exam.id][0]
+            self.assertEqual((listed['question_count'], Decimal(listed['total_marks'])), (2, Decimal('4')))
+            attempt_id = c.post(f'/api/exams/{exam.id}/start/').json()['attempt_id']
+            state = c.get(f'/api/exams/attempts/{attempt_id}/').json()
+            ids = [q['id'] for q in state['questions']]
+            self.assertEqual((len(ids), Decimal(state['exam']['total_marks'])), (2, Decimal('4')))
+            draws.add(tuple(ids))
+            # A question outside this student's draw cannot be answered.
+            outside = next(eq for eq, _ in pool if eq.id not in ids)
+            self.assertEqual(c.put(f'/api/exams/attempts/{attempt_id}/answers/{outside.id}/', {'selected_options': [1]}, format='json').status_code, 404)
+            for eq, good in pool:
+                if eq.id in ids:
+                    c.put(f'/api/exams/attempts/{attempt_id}/answers/{eq.id}/', {'selected_options': [good.id]}, format='json')
+            c.post(f'/api/exams/attempts/{attempt_id}/submit/')
+            attempt = ExamAttempt.objects.get(pk=attempt_id)
+            self.assertEqual((attempt.score, attempt.total_marks), (Decimal('4.00'), Decimal('4.00')))
+        # Draws are random: over several starts the same student does not always get the same pair.
+        seen = {tuple(exam.draw_questions()) for _ in range(40)}
+        self.assertGreater(len(seen), 3)
+        self.assertEqual(f.patch(f'/api/exams/faculty/{exam.id}/', {'mcq_pick': 3}, format='json').status_code, 400)       # locked after attempts
+        analysis = f.get(f'/api/exams/faculty/{exam.id}/results/').json()['questions']
+        self.assertEqual(sum(q['attempts'] for q in analysis), 4)       # 2 students x 2 drawn questions
+
     def test_exam_visibility_and_window(self):
         other_section = self.exam(title='B only', section='B')
         upcoming = self.exam(title='Later', start_at=timezone.now() + timedelta(days=1), end_at=timezone.now() + timedelta(days=2))
