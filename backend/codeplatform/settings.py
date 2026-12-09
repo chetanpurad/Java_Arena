@@ -65,6 +65,8 @@ INSTALLED_APPS = [
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
+# A student's email must be <usn>@<this domain>. Leave empty to accept any email.
+STUDENT_EMAIL_DOMAIN = config('STUDENT_EMAIL_DOMAIN', default='kletech.ac.in').strip().lower()
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',

@@ -6,6 +6,7 @@ import { SECTIONS, SEMESTERS } from '@/lib/utils';
 import { Alert, Button, Field, Input, Select } from '@/components/ui';
 import { AuthLayout, PasswordInput } from './AuthLayout';
 
+const EMAIL_DOMAIN = 'kletech.ac.in';
 const empty = { full_name: '', usn: '', email: '', semester: '', section: '', password: '', confirm: '' };
 
 export function passwordProblem(pw: string): string {
@@ -22,7 +23,9 @@ export default function Register() {
   const [busy, setBusy] = useState(false);
 
   const set = (key: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setForm((f) => ({ ...f, [key]: e.target.value }));
+    const value = e.target.value;
+    // The college email is always <usn>@kletech.ac.in, so it follows the USN automatically.
+    setForm((f) => ({ ...f, [key]: value, ...(key === 'usn' ? { email: value.trim() ? `${value.trim().toLowerCase()}@${EMAIL_DOMAIN}` : '' } : {}) }));
     setErrors((er) => ({ ...er, [key]: '' }));
   };
 
@@ -30,7 +33,7 @@ export default function Register() {
     const er: Record<string, string> = {};
     if (form.full_name.trim().length < 2) er.full_name = 'Enter your full name.';
     if (!form.usn.trim()) er.usn = 'Enter your Student ID / USN.';
-    if (!/^\S+@\S+\.\S+$/.test(form.email)) er.email = 'Enter a valid email address.';
+    if (form.usn.trim() && form.email !== `${form.usn.trim().toLowerCase()}@${EMAIL_DOMAIN}`) er.email = `Email must be your USN followed by @${EMAIL_DOMAIN}.`;
     if (!form.semester) er.semester = 'Select your semester.';
     if (!form.section) er.section = 'Select your section.';
     const pw = passwordProblem(form.password);
@@ -69,7 +72,7 @@ export default function Register() {
         <Field label="Full name" error={errors.full_name}><Input value={form.full_name} onChange={set('full_name')} autoComplete="name" autoFocus invalid={!!errors.full_name} /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Student ID / USN" error={errors.usn}><Input value={form.usn} onChange={set('usn')} placeholder="01fe25bca000" invalid={!!errors.usn} className="uppercase" /></Field>
-          <Field label="Email" error={errors.email}><Input type="email" value={form.email} onChange={set('email')} autoComplete="email" placeholder="01fe25bca000@kletech.ac.in" invalid={!!errors.email} /></Field>
+          <Field label="College email" error={errors.email} hint="Filled in from your USN."><Input type="email" value={form.email} readOnly tabIndex={-1} placeholder="01fe25bca000@kletech.ac.in" invalid={!!errors.email} className="bg-subtle" /></Field>
         </div>
         <Field label="Department"><Input value="BCA - Computer Applications" disabled readOnly /></Field>
         <div className="grid grid-cols-2 gap-3">

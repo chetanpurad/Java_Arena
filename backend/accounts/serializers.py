@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -75,6 +76,14 @@ class StudentWriteSerializer(serializers.ModelSerializer):
         return value.upper()
 
     def validate(self, attrs):
+        # College rule: the email is the student's USN at the college domain.
+        domain = settings.STUDENT_EMAIL_DOMAIN
+        if domain and ('email' in attrs or 'roll_number' in attrs):
+            usn = attrs.get('roll_number', getattr(self.instance, 'roll_number', '') or '')
+            email = attrs.get('email', getattr(self.instance, 'email', '') or '')
+            expected = f'{usn.lower()}@{domain}'
+            if email.lower() != expected:
+                raise serializers.ValidationError({'email': f'Email must be your USN followed by @{domain} ({expected}).'})
         if not self.instance and not attrs.get('password'):
             raise serializers.ValidationError({'password': 'Password is required.'})
         if attrs.get('password'):

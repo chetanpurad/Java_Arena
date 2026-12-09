@@ -116,15 +116,21 @@ class AuthTests(Base):
 
     def test_registration_validates_and_never_grants_faculty(self):
         c = APIClient()
-        payload = {'full_name': 'New Student', 'usn': 'usn9', 'email': 'new@x.edu', 'department': self.dept.id,
+        other_domain = c.post('/api/auth/register/', {'full_name': 'New Student', 'usn': 'usn9', 'email': 'usn9@gmail.com',
+                                                      'semester': 3, 'section': 'a', 'password': PW}, format='json')
+        mismatch = c.post('/api/auth/register/', {'full_name': 'New Student', 'usn': 'usn9', 'email': 'usn8@kletech.ac.in',
+                                                   'semester': 3, 'section': 'a', 'password': PW}, format='json')
+        self.assertEqual((other_domain.status_code, mismatch.status_code), (400, 400))
+        self.assertIn('email', other_domain.json())
+        payload = {'full_name': 'New Student', 'usn': 'usn9', 'email': 'USN9@kletech.ac.in', 'department': self.dept.id,
                    'semester': 3, 'section': 'a', 'password': PW, 'role': 'faculty', 'is_active': False}
         r = c.post('/api/auth/register/', payload, format='json')
         self.assertEqual(r.status_code, 201, r.content)
-        user = User.objects.get(email='new@x.edu')
+        user = User.objects.get(email='usn9@kletech.ac.in')
         self.assertEqual((user.role, user.is_active, user.roll_number, user.section), ('student', True, 'USN9', 'A'))
         dup = c.post('/api/auth/register/', payload, format='json')
         self.assertEqual(dup.status_code, 400)
-        weak = c.post('/api/auth/register/', {**payload, 'email': 'w@x.edu', 'usn': 'U10', 'password': '12345678'}, format='json')
+        weak = c.post('/api/auth/register/', {**payload, 'email': 'u10@kletech.ac.in', 'usn': 'U10', 'password': '12345678'}, format='json')
         self.assertEqual(weak.status_code, 400)
 
     def test_password_reset_token_is_single_use_and_hashed(self):
