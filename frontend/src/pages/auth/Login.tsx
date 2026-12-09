@@ -51,8 +51,8 @@ export default function Login({ portal }: { portal: 'student' | 'faculty' }) {
       <form onSubmit={submit} className="space-y-4" noValidate>
         {error && <Alert tone="danger" title="Couldn't sign you in">{error}</Alert>}
         <Field label={isStudent ? 'USN' : 'Email'} error={emailError}>
-          <Input type={isStudent ? 'text' : 'email'} name="identifier" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)}
-            placeholder={isFaculty ? 'you@college.edu' : '01fe25bca000'} invalid={!!emailError} className={isStudent ? 'uppercase placeholder:normal-case' : undefined} />
+          <Input type={isStudent ? 'text' : 'email'} name="identifier" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(isStudent ? e.target.value.toUpperCase() : e.target.value)}
+            placeholder={isFaculty ? 'you@college.edu' : '01FE25BCA000'} invalid={!!emailError} className={isStudent ? 'uppercase' : undefined} />
         </Field>
         <Field label="Password" error={passwordError}>
           <PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} invalid={!!passwordError} />

@@ -23,7 +23,8 @@ export default function Register() {
   const [busy, setBusy] = useState(false);
 
   const set = (key: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const value = e.target.value;
+    // USNs are always written in capitals.
+    const value = key === 'usn' ? e.target.value.toUpperCase() : e.target.value;
     // The college email is always <usn>@kletech.ac.in, so it follows the USN automatically.
     setForm((f) => ({ ...f, [key]: value, ...(key === 'usn' ? { email: value.trim() ? `${value.trim().toLowerCase()}@${EMAIL_DOMAIN}` : '' } : {}) }));
     setErrors((er) => ({ ...er, [key]: '' }));
@@ -71,7 +72,7 @@ export default function Register() {
         {formError && <Alert tone="danger">{formError}</Alert>}
         <Field label="Full name" error={errors.full_name}><Input value={form.full_name} onChange={set('full_name')} autoComplete="name" autoFocus invalid={!!errors.full_name} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Student ID / USN" error={errors.usn}><Input value={form.usn} onChange={set('usn')} placeholder="01fe25bca000" invalid={!!errors.usn} className="uppercase" /></Field>
+          <Field label="Student ID / USN" error={errors.usn}><Input value={form.usn} onChange={set('usn')} placeholder="01FE25BCA000" invalid={!!errors.usn} className="uppercase" /></Field>
           <Field label="College email" error={errors.email} hint="Filled in from your USN."><Input type="email" value={form.email} readOnly tabIndex={-1} placeholder="01fe25bca000@kletech.ac.in" invalid={!!errors.email} className="bg-subtle" /></Field>
         </div>
         <Field label="Department"><Input value="BCA - Computer Applications" disabled readOnly /></Field>

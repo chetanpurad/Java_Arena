@@ -100,7 +100,7 @@ export function StudentFormModal({ open, onClose, student, onSaved }: {
         {formError && <Alert tone="danger">{formError}</Alert>}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Full name" required error={errors.full_name}><Input value={form.full_name} onChange={set('full_name')} invalid={!!errors.full_name} autoFocus /></Field>
-          <Field label="Student ID / USN" required error={errors.usn}><Input value={form.usn} onChange={set('usn')} invalid={!!errors.usn} className="uppercase" placeholder="01FE25BCS001" /></Field>
+          <Field label="Student ID / USN" required error={errors.usn}><Input value={form.usn} onChange={set('usn')} invalid={!!errors.usn} className="uppercase" placeholder="01FE25BCA000" /></Field>
         </div>
         <Field label="Email" required error={errors.email}><Input type="email" value={form.email} onChange={set('email')} invalid={!!errors.email} /></Field>
         <Field label="Department" required error={errors.department || (departments.isError ? 'Could not load departments.' : '')}>
