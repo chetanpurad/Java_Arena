@@ -389,11 +389,24 @@ class ExamTests(Base):
         detail = f.get(f'/api/exams/faculty/attempts/{attempt_id}/').json()
         self.assertEqual([v['kind'] for v in detail['violations']], ['copy_paste', 'fullscreen_exit', 'tab_switch'])
         self.assertTrue(f.get(f'/api/exams/faculty/{exam.id}/results/').json()['attempts'][0]['malpractice'])
-        cleared = f.patch(f'/api/exams/faculty/attempts/{attempt_id}/', {'malpractice': False}, format='json')
-        self.assertEqual((cleared.json()['malpractice'], Decimal(cleared.json()['score']), cleared.json()['passed']), (False, Decimal('2'), True))
-        booked = f.patch(f'/api/exams/faculty/attempts/{attempt_id}/', {'malpractice': True, 'note': 'phone'}, format='json').json()
-        self.assertEqual((booked['malpractice'], Decimal(booked['score']), booked['passed']), (True, Decimal('0'), False))
         self.assertEqual(c.patch(f'/api/exams/faculty/attempts/{attempt_id}/', {'malpractice': False}, format='json').status_code, 403)
+        self.assertEqual(c.post(f'/api/exams/{exam.id}/start/').status_code, 403)          # no attempts left while booked
+        # Faculty clear the booking: the attempt and its answers are removed and the student may start again.
+        cleared = f.patch(f'/api/exams/faculty/attempts/{attempt_id}/', {'malpractice': False}, format='json').json()
+        self.assertEqual((cleared['reattempt'], cleared['window_open']), (True, True))
+        self.assertFalse(ExamAttempt.objects.filter(pk=attempt_id).exists())
+        self.assertEqual(f.get(f'/api/exams/faculty/{exam.id}/results/').json()['attempts'], [])
+        self.assertEqual(c.get('/api/exams/results/').json(), [])
+        again = c.post(f'/api/exams/{exam.id}/start/')
+        self.assertEqual(again.status_code, 201)
+        fresh = c.get(f"/api/exams/attempts/{again.json()['attempt_id']}/").json()
+        self.assertEqual(fresh['violations'], 0)
+        self.assertTrue(all(q['answer'] == {'selected_options': [], 'code': '', 'marked_for_review': False} for q in fresh['questions']))
+        # Booking by hand still gives zero marks, and an attempt that is not booked cannot be "cleared".
+        new_id = again.json()['attempt_id']
+        self.assertEqual(f.patch(f'/api/exams/faculty/attempts/{new_id}/', {'malpractice': False}, format='json').status_code, 400)
+        booked = f.patch(f'/api/exams/faculty/attempts/{new_id}/', {'malpractice': True, 'note': 'phone'}, format='json').json()
+        self.assertEqual((booked['malpractice'], Decimal(booked['score']), booked['passed']), (True, Decimal('0'), False))
 
     def test_student_has_one_active_session(self):
         first, second = APIClient(), APIClient()

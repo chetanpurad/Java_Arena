@@ -429,15 +429,37 @@ class FacultyAttemptDetailView(APIView):
         return Response(data)
 
     def patch(self, request, pk):
-        """Faculty decision: book this attempt for malpractice, or clear the booking."""
+        """
+        Faculty decision on malpractice.
+          {malpractice: true, note}  -> book the attempt (zero marks).
+          {malpractice: false}       -> clear a booking. The booked attempt is removed together with all
+                                        of its answers, so the student can take the examination again
+                                        from the beginning.
+        """
         a = get_object_or_404(ExamAttempt.objects.select_related('exam', 'student'), pk=pk)
-        a.malpractice = bool(request.data.get('malpractice'))
-        a.malpractice_note = str(request.data.get('note', ''))[:255] if a.malpractice else ''
-        a.save(update_fields=['malpractice', 'malpractice_note'])
-        services.rescore(a)          # booked -> zero marks; cleared -> earned marks restored
-        audit(request, 'exam.malpractice_book' if a.malpractice else 'exam.malpractice_clear', a.exam,
-              summary=f'{a.student.full_name} - attempt {a.id}', note=a.malpractice_note)
-        return Response(attempt_row(a))
+        if bool(request.data.get('malpractice')):
+            a.malpractice = True
+            a.malpractice_note = str(request.data.get('note', ''))[:255]
+            a.save(update_fields=['malpractice', 'malpractice_note'])
+            services.rescore(a)
+            audit(request, 'exam.malpractice_book', a.exam, summary=f'{a.student.full_name} - attempt {a.id}',
+                  note=a.malpractice_note)
+            return Response(attempt_row(a))
+        if not a.malpractice:
+            raise ValidationError({'detail': 'This attempt is not booked for malpractice.'})
+        exam, student = a.exam, a.student
+        with transaction.atomic():
+            from submissions.models import Submission
+            violations = list(a.violations.values_list('kind', flat=True))
+            # Remove the judged code submissions that belonged to this attempt, then the attempt itself
+            # (its answers and violation records go with it).
+            Submission.objects.filter(pk__in=a.answers.exclude(submission=None).values_list('submission_id', flat=True)).delete()
+            audit(request, 'exam.malpractice_clear', exam,
+                  summary=f'{student.full_name} ({student.roll_number}) - re-attempt granted',
+                  removed_attempt=a.id, attempt_no=a.attempt_no, violations=violations, note=a.malpractice_note)
+            a.delete()
+        return Response({'reattempt': True, 'exam_id': exam.id, 'student': student.full_name,
+                         'window_open': exam.phase() == 'active', 'end_at': exam.end_at})
 
     def post(self, request, pk):
         """Re-run evaluation of coding answers (e.g. after the runner was unavailable)."""
