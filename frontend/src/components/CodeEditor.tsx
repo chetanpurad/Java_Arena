@@ -90,7 +90,7 @@ interface Props {
   readOnly?: boolean;
   /** Ctrl/Cmd + Enter */
   onRun?: () => void;
-  /** Exam integrity: block paste / drop from outside the editor. */
+  /** Block copy, cut, paste and drag-drop in the editor (used across the student portal). */
   blockPaste?: boolean;
   onBlockedPaste?: () => void;
   light?: boolean;
@@ -104,6 +104,8 @@ const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const runRef = useRef(onRun);
   runRef.current = onRun;
+  const onBlockedPasteRef = useRef(onBlockedPaste);
+  onBlockedPasteRef.current = onBlockedPaste;
 
   useImperativeHandle(ref, () => ({
     format: () => { editorRef.current?.getAction('editor.action.formatDocument')?.run(); },
@@ -113,6 +115,15 @@ const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
   const onMount: OnMount = (editor) => {
     editorRef.current = editor;
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current?.());
+    // No code completion: students type everything themselves. Also swallow Ctrl+Space.
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Space, () => undefined);
+    if (blockPaste) {
+      // Monaco has its own clipboard commands; neutralise them as well as the browser events.
+      for (const key of [monaco.KeyCode.KeyC, monaco.KeyCode.KeyV, monaco.KeyCode.KeyX]) {
+        editor.addCommand(monaco.KeyMod.CtrlCmd | key, () => onBlockedPasteRef.current?.());
+      }
+      editor.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.Insert, () => onBlockedPasteRef.current?.());
+    }
   };
 
   const block = (e: React.ClipboardEvent | React.DragEvent) => {
@@ -123,7 +134,7 @@ const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
   };
 
   return (
-    <div className={cn('h-full min-h-0 w-full overflow-hidden bg-editor', className)} onPasteCapture={block} onDropCapture={block}>
+    <div className={cn('h-full min-h-0 w-full overflow-hidden bg-editor', className)} onPasteCapture={block} onCopyCapture={block} onCutCapture={block} onDropCapture={block}>
       <Editor
         language="java"
         theme={light ? 'javaarena-light' : 'javaarena-dark'}
@@ -139,6 +150,11 @@ const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEditor(
           autoClosingBrackets: 'always', autoClosingQuotes: 'always', smoothScrolling: true, renderLineHighlight: 'line',
           padding: { top: 14, bottom: 14 }, scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
           contextmenu: !blockPaste, ariaLabel, wordWrap: 'off', guides: { indentation: true },
+          // Suggestions / auto-complete are switched off on purpose.
+          quickSuggestions: false, suggestOnTriggerCharacters: false, wordBasedSuggestions: 'off', snippetSuggestions: 'none',
+          parameterHints: { enabled: false }, tabCompletion: 'off', acceptSuggestionOnEnter: 'off', inlineSuggest: { enabled: false },
+          suggest: { showWords: false, showSnippets: false, showKeywords: false }, hover: { enabled: false }, lightbulb: { enabled: 'off' as never },
+          dragAndDrop: !blockPaste, links: false,
         }}
       />
     </div>

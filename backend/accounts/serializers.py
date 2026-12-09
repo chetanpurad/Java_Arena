@@ -44,9 +44,10 @@ class UserSerializer(serializers.ModelSerializer):
 class StudentWriteSerializer(serializers.ModelSerializer):
     """Used for self-registration and for faculty adding / editing students."""
     usn = serializers.CharField(source='roll_number', max_length=50)
-    department = serializers.PrimaryKeyRelatedField(source='dept', queryset=Department.objects.all())
+    # Optional: students belong to BCA unless faculty choose another department.
+    department = serializers.PrimaryKeyRelatedField(source='dept', queryset=Department.objects.all(), required=False)
     password = serializers.CharField(write_only=True, required=False, trim_whitespace=False)
-    semester = serializers.IntegerField(min_value=1, max_value=8)
+    semester = serializers.IntegerField(min_value=1, max_value=6)
     section = serializers.RegexField(r'^[A-Za-z]{1,2}$', max_length=2)
     full_name = serializers.CharField(max_length=150, min_length=2)
     email = serializers.EmailField()
@@ -82,6 +83,8 @@ class StudentWriteSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         password = validated_data.pop('password')
+        if not validated_data.get('dept'):
+            validated_data['dept'], _ = Department.objects.get_or_create(code='BCA', defaults={'name': 'Computer Applications'})
         user = User(role='student', is_approved=True, username=validated_data['email'], **validated_data)
         user.set_password(password)
         user.save()

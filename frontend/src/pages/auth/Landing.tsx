@@ -5,7 +5,7 @@ import { Button, Spinner } from '@/components/ui';
 import { homeFor, useAuth } from '@/lib/auth';
 
 const FEATURES = [
-  { icon: BookOpen, title: 'Structured Java curriculum', text: 'Faculty-authored topics and lessons with definitions, syntax, examples and expected output.' },
+  { icon: BookOpen, title: 'Coding challenge library', text: 'Java problems organised by topic and difficulty, judged automatically against test cases.' },
   { icon: Terminal, title: 'Real compiler, in the browser', text: 'Write Java in a professional editor. Code is compiled and executed in an isolated sandbox.' },
   { icon: ClipboardCheck, title: 'MCQ and coding examinations', text: 'Server-timed attempts, autosave, hidden test cases and automatic evaluation.' },
   { icon: ShieldCheck, title: 'Results you can trust', text: 'Role-based access, audit logs and analytics for every student, topic and examination.' },
@@ -21,7 +21,6 @@ export default function Landing() {
         <Logo />
         <div className="flex items-center gap-2">
           <ThemeToggle />
-          <Link to="/faculty/login"><Button variant="ghost">Faculty</Button></Link>
           <Link to="/login"><Button variant="primary">Student sign in</Button></Link>
         </div>
       </header>
@@ -32,7 +31,7 @@ export default function Landing() {
             Practise Java. Write real code. <span className="text-accent">Prove it.</span>
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-base text-dim">
-            One platform for your Java course: topic-by-topic lessons, an online compiler, a coding challenge library and secure examinations.
+            One platform for your Java course: an online compiler, a coding challenge library and secure examinations.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Link to="/register"><Button variant="accent" size="lg">Create student account <ArrowRight className="h-4 w-4" /></Button></Link>

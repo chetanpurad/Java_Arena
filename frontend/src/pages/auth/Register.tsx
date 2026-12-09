@@ -1,14 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/lib/api';
-import type { Department } from '@/lib/auth';
 import { SECTIONS, SEMESTERS } from '@/lib/utils';
 import { Alert, Button, Field, Input, Select } from '@/components/ui';
 import { AuthLayout, PasswordInput } from './AuthLayout';
 
-const empty = { full_name: '', usn: '', email: '', department: '', semester: '', section: '', password: '', confirm: '' };
+const empty = { full_name: '', usn: '', email: '', semester: '', section: '', password: '', confirm: '' };
 
 export function passwordProblem(pw: string): string {
   if (pw.length < 8) return 'Use at least 8 characters.';
@@ -18,7 +16,6 @@ export function passwordProblem(pw: string): string {
 
 export default function Register() {
   const navigate = useNavigate();
-  const departments = useQuery({ queryKey: ['departments'], queryFn: () => api.get<Department[]>('/api/auth/departments/') });
   const [form, setForm] = useState(empty);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
@@ -34,7 +31,6 @@ export default function Register() {
     if (form.full_name.trim().length < 2) er.full_name = 'Enter your full name.';
     if (!form.usn.trim()) er.usn = 'Enter your Student ID / USN.';
     if (!/^\S+@\S+\.\S+$/.test(form.email)) er.email = 'Enter a valid email address.';
-    if (!form.department) er.department = 'Select your department.';
     if (!form.semester) er.semester = 'Select your semester.';
     if (!form.section) er.section = 'Select your section.';
     const pw = passwordProblem(form.password);
@@ -52,7 +48,7 @@ export default function Register() {
     setBusy(true);
     try {
       await api.post('/api/auth/register/', {
-        full_name: form.full_name.trim(), usn: form.usn.trim(), email: form.email.trim(), department: Number(form.department),
+        full_name: form.full_name.trim(), usn: form.usn.trim(), email: form.email.trim(),      // department defaults to BCA on the server
         semester: Number(form.semester), section: form.section, password: form.password,
       });
       toast.success('Account created. Sign in to get started.');
@@ -72,15 +68,10 @@ export default function Register() {
         {formError && <Alert tone="danger">{formError}</Alert>}
         <Field label="Full name" error={errors.full_name}><Input value={form.full_name} onChange={set('full_name')} autoComplete="name" autoFocus invalid={!!errors.full_name} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Student ID / USN" error={errors.usn}><Input value={form.usn} onChange={set('usn')} placeholder="01FE25BCS001" invalid={!!errors.usn} className="uppercase" /></Field>
-          <Field label="Email" error={errors.email}><Input type="email" value={form.email} onChange={set('email')} autoComplete="email" invalid={!!errors.email} /></Field>
+          <Field label="Student ID / USN" error={errors.usn}><Input value={form.usn} onChange={set('usn')} placeholder="01fe25bca000" invalid={!!errors.usn} className="uppercase" /></Field>
+          <Field label="Email" error={errors.email}><Input type="email" value={form.email} onChange={set('email')} autoComplete="email" placeholder="01fe25bca000@kletech.ac.in" invalid={!!errors.email} /></Field>
         </div>
-        <Field label="Department" error={errors.department || (departments.isError ? 'Could not load departments. Refresh the page.' : '')}>
-          <Select value={form.department} onChange={set('department')} invalid={!!errors.department} disabled={departments.isLoading}>
-            <option value="">{departments.isLoading ? 'Loading...' : 'Select department'}</option>
-            {departments.data?.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.code})</option>)}
-          </Select>
-        </Field>
+        <Field label="Department"><Input value="BCA - Computer Applications" disabled readOnly /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Semester" error={errors.semester}>
             <Select value={form.semester} onChange={set('semester')} invalid={!!errors.semester}>

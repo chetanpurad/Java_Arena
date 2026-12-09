@@ -69,7 +69,7 @@ export default function Workspace() {
   const problem = useQuery({ queryKey: ['problem', problemId], queryFn: () => api.get<ProblemDetail>(`/api/questions/problems/${problemId}/`) });
 
   const [code, setCode] = useState<string | null>(null);
-  const [fontSize, setFontSize] = useState(() => Number(localStorage.getItem('javaarena:font')) || 14);
+  const [fontSize, setFontSize] = useState(() => Number(localStorage.getItem('javaarena:font2')) || 16);
   const [leftTab, setLeftTab] = useState<'description' | 'submissions'>('description');
   const [bottomTab, setBottomTab] = useState<'cases' | 'custom' | 'result'>('cases');
   const [bottomOpen, setBottomOpen] = useState(true);
@@ -81,7 +81,7 @@ export default function Workspace() {
   const [execError, setExecError] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [pendingLoad, setPendingLoad] = useState<string | null>(null);
-  const [split, setSplit] = useState(42);
+  const [split, setSplit] = useState(32);      // the editor gets about two thirds of the width
   const editorRef = useRef<CodeEditorHandle>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -100,7 +100,7 @@ export default function Workspace() {
     return () => clearTimeout(t);
   }, [code, draftKey]);
 
-  useEffect(() => { localStorage.setItem('javaarena:font', String(fontSize)); }, [fontSize]);
+  useEffect(() => { localStorage.setItem('javaarena:font2', String(fontSize)); }, [fontSize]);
 
   const finish = (data: ExecResult, submitted: boolean) => {
     setResult(data);
@@ -133,7 +133,7 @@ export default function Workspace() {
     e.preventDefault();
     const move = (ev: PointerEvent) => {
       const box = containerRef.current?.getBoundingClientRect();
-      if (box) setSplit(Math.min(65, Math.max(25, ((ev.clientX - box.left) / box.width) * 100)));
+      if (box) setSplit(Math.min(60, Math.max(20, ((ev.clientX - box.left) / box.width) * 100)));
     };
     const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
     window.addEventListener('pointermove', move);
@@ -183,7 +183,7 @@ export default function Workspace() {
             <div className="ml-auto flex items-center gap-1">
               <Select aria-label="Editor font size" value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))}
                 className="h-7 w-[4.5rem] border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-200 shadow-none">
-                {[12, 13, 14, 16, 18].map((s) => <option key={s} value={s}>{s}px</option>)}
+                {[14, 16, 18, 20, 22].map((s) => <option key={s} value={s}>{s}px</option>)}
               </Select>
               <IconButton icon={AlignLeft} label="Format code" className="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100" onClick={() => editorRef.current?.format()} />
               <IconButton icon={RotateCcw} label="Reset to starter code" className="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100" onClick={() => setConfirmReset(true)} />
@@ -191,11 +191,11 @@ export default function Workspace() {
           </div>
           <div className="min-h-[14rem] flex-1 bg-editor">
             <Suspense fallback={<div className="grid h-full place-items-center"><Spinner className="h-5 w-5" /></div>}>
-              {code !== null && <CodeEditor ref={editorRef} value={code} onChange={setCode} onRun={runNow} fontSize={fontSize} />}
+              {code !== null && <CodeEditor ref={editorRef} value={code} onChange={setCode} onRun={runNow} fontSize={fontSize} blockPaste />}
             </Suspense>
           </div>
 
-          <div className={cn('flex shrink-0 flex-col border-t bg-surface', bottomOpen ? 'h-[42%] min-h-[12rem]' : 'h-10')}>
+          <div className={cn('flex shrink-0 flex-col border-t bg-surface', bottomOpen ? 'h-[34%] min-h-[11rem]' : 'h-10')}>
             <div className="flex shrink-0 items-center pr-2">
               <Tabs className="flex-1 border-b-0 px-3" value={bottomTab} onChange={(t) => { setBottomTab(t); setBottomOpen(true); }}
                 tabs={[{ value: 'cases', label: 'Test cases', count: cases.length }, { value: 'custom', label: 'Custom input' }, { value: 'result', label: 'Result' }]} />

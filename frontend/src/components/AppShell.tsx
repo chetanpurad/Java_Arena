@@ -105,6 +105,26 @@ export function AppShell({ area }: { area: 'faculty' | 'student' }) {
 
   useEffect(() => setDrawer(false), [location.pathname]);
 
+  // While solving a coding challenge the menu and top bar are hidden so the editor gets the whole screen.
+  const focusMode = area === 'student' && /^\/student\/challenges\/[^/]+/.test(location.pathname);
+
+  // Students cannot copy, cut, paste or drag text anywhere in the portal: they type their own code.
+  useEffect(() => {
+    if (area !== 'student') return;
+    const block = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
+    const blockKeys = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (((e.ctrlKey || e.metaKey) && ['c', 'v', 'x'].includes(k)) || (e.shiftKey && k === 'insert')) block(e);
+    };
+    const types = ['copy', 'cut', 'paste', 'drop', 'dragstart', 'contextmenu'];
+    types.forEach((t) => document.addEventListener(t, block, true));
+    window.addEventListener('keydown', blockKeys, true);
+    return () => {
+      types.forEach((t) => document.removeEventListener(t, block, true));
+      window.removeEventListener('keydown', blockKeys, true);
+    };
+  }, [area]);
+
   const signOut = async () => {
     await logout();
     toast.success('Signed out');
@@ -119,8 +139,8 @@ export function AppShell({ area }: { area: 'faculty' | 'student' }) {
   );
 
   return (
-    <div className="flex h-screen overflow-hidden">
-      <aside className="hidden w-60 shrink-0 flex-col border-r bg-surface lg:flex">
+    <div className={cn('flex h-screen overflow-hidden', area === 'student' && 'select-none')}>
+      <aside className={cn('hidden w-60 shrink-0 flex-col border-r bg-surface', !focusMode && 'lg:flex')}>
         {brand}
         <Sidebar groups={groups} />
       </aside>
@@ -136,7 +156,7 @@ export function AppShell({ area }: { area: 'faculty' | 'student' }) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b bg-surface/80 px-4 backdrop-blur">
+        <header className={cn('h-14 shrink-0 items-center justify-between gap-3 border-b bg-surface/80 px-4 backdrop-blur', focusMode ? 'hidden' : 'flex')}>
           <div className="flex items-center gap-2">
             <IconButton icon={MenuIcon} label="Open navigation" className="lg:hidden" onClick={() => setDrawer(true)} />
             <Link to={base} className="lg:hidden"><Logo /></Link>

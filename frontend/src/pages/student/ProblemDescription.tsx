@@ -1,6 +1,5 @@
 /** Problem statement panel shared by the coding workspace and the examination screen. */
-import { useState } from 'react';
-import { Check, Clock, Copy, Cpu, Lock } from 'lucide-react';
+import { Clock, Cpu, Lock } from 'lucide-react';
 import { Badge } from '@/components/ui';
 import { Prose } from '@/components/RichText';
 import { difficultyTone } from '@/lib/utils';
@@ -16,22 +15,9 @@ export interface ProblemDetail {
 }
 
 export function IOBlock({ label, text }: { label: string; text: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1200);
-    } catch { /* clipboard unavailable */ }
-  };
   return (
     <div className="overflow-hidden rounded-md border">
-      <div className="flex items-center justify-between border-b bg-subtle px-3 py-1">
-        <span className="text-2xs font-semibold uppercase tracking-wider text-faint">{label}</span>
-        <button type="button" onClick={copy} aria-label={`Copy ${label}`} className="grid h-6 w-6 place-items-center rounded text-faint hover:text-fg">
-          {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
-        </button>
-      </div>
+      <div className="border-b bg-subtle px-3 py-1.5 text-2xs font-semibold uppercase tracking-wider text-faint">{label}</div>
       <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[0.8rem] leading-5">{text || <span className="text-faint">(no input)</span>}</pre>
     </div>
   );

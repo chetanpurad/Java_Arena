@@ -47,13 +47,12 @@ export default function Login({ portal }: { portal: 'student' | 'faculty' }) {
       subtitle={isFaculty ? 'Manage your question bank, examinations and results.' : 'Use your USN to practise Java and take examinations.'}
       footer={isFaculty
         ? <>Faculty accounts are created by invitation. <br />Are you a student? <Link to="/login" className="font-medium text-accent-text hover:underline">Student sign in</Link></>
-        : <>New here? <Link to="/register" className="font-medium text-accent-text hover:underline">Create a student account</Link><br />
-          <Link to="/faculty/login" className="mt-2 inline-block text-faint hover:text-fg">Faculty sign in</Link></>}>
+        : <>New here? <Link to="/register" className="font-medium text-accent-text hover:underline">Create a student account</Link></>}>
       <form onSubmit={submit} className="space-y-4" noValidate>
         {error && <Alert tone="danger" title="Couldn't sign you in">{error}</Alert>}
         <Field label={isStudent ? 'USN' : 'Email'} error={emailError}>
           <Input type={isStudent ? 'text' : 'email'} name="identifier" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)}
-            placeholder={isFaculty ? 'you@college.edu' : '01FE25BCS001'} invalid={!!emailError} className={isStudent ? 'uppercase placeholder:normal-case' : undefined} />
+            placeholder={isFaculty ? 'you@college.edu' : '01fe25bca000'} invalid={!!emailError} className={isStudent ? 'uppercase placeholder:normal-case' : undefined} />
         </Field>
         <Field label="Password" error={passwordError}>
           <PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} invalid={!!passwordError} />

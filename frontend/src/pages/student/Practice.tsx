@@ -99,7 +99,7 @@ export default function Practice() {
           </div>
           <div className="min-h-0 flex-1">
             <Suspense fallback={<div className="grid h-full place-items-center bg-editor"><Spinner className="h-5 w-5" /></div>}>
-              <CodeEditor ref={editor} value={code} onChange={setCode} onRun={run} fontSize={fontSize} />
+              <CodeEditor ref={editor} value={code} onChange={setCode} onRun={run} fontSize={fontSize} blockPaste />
             </Suspense>
           </div>
           <div className="shrink-0 border-t bg-surface px-3 py-1 text-2xs text-faint">Java 21 - Press Ctrl + Enter to run - Your code is saved in this browser</div>
