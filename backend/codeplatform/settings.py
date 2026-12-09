@@ -105,6 +105,11 @@ DATABASES = {
     )
 }
 
+# Pooled connection strings (for example Neon's "-pooler" host) go through PgBouncer,
+# which does not support server-side cursors.
+if '-pooler' in str(DATABASES['default'].get('HOST', '')):
+    DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
+
 # ---- Passwords -------------------------------------------------------------------
 PASSWORD_HASHERS = [
     'django.contrib.auth.hashers.Argon2PasswordHasher',      # Argon2id
