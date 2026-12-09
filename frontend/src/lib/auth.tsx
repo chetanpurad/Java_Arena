@@ -26,12 +26,24 @@ interface AuthValue {
   user: User | null;
   loading: boolean;
   /** `identifier` is the USN for students and the email for faculty. */
-  login: (email: string, password: string, portal: 'student' | 'faculty', remember: boolean) => Promise<User>;
+  login: (email: string, password: string, portal: 'student' | 'faculty', remember: boolean, gate?: string) => Promise<User>;
   logout: () => Promise<void>;
   setUser: (u: User) => void;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
+
+// Faculty sign in at a hidden address (/portal/<key>). A faculty member's own browser remembers
+// it after a successful sign-in so "Sign out" can bring them back to the right page.
+const DOOR_KEY = 'javaarena-faculty-door';
+const rememberFacultyDoor = (key: string) => { try { localStorage.setItem(DOOR_KEY, key); } catch { /* ignore */ } };
+export function facultyLoginPath() {
+  try {
+    const key = localStorage.getItem(DOOR_KEY);
+    if (key) return `/portal/${encodeURIComponent(key)}`;
+  } catch { /* ignore */ }
+  return '/login';      // unknown visitors are never pointed at the faculty page
+}
 
 export const homeFor = (user: User) => (user.role === 'student' ? '/student' : '/faculty');
 export const isFaculty = (user: User | null) => !!user && user.role !== 'student';
@@ -65,8 +77,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: AuthValue = {
     user: me.data ?? null,
     loading: me.isLoading,
-    login: async (email, password, portal, remember) => {
-      const user = await api.post<User>('/api/auth/login/', { [portal === 'student' ? 'usn' : 'email']: email, password, portal, remember });
+    login: async (email, password, portal, remember, gate) => {
+      const user = await api.post<User>('/api/auth/login/', { [portal === 'student' ? 'usn' : 'email']: email, password, portal, remember, gate });
+      if (portal === 'faculty' && gate) rememberFacultyDoor(gate);
       // Update the session query in place (do NOT clear the whole cache: that would detach the
       // mounted 'me' observer and the app would keep thinking nobody is signed in).
       qc.setQueryData(['me'], user);
@@ -102,7 +115,7 @@ export function RequireRole({ area }: { area: 'student' | 'faculty' }) {
   const { user, loading } = useAuth();
   const location = useLocation();
   if (loading) return <FullPageLoader />;
-  if (!user) return <Navigate to={area === 'faculty' ? '/faculty/login' : '/login'} state={{ from: location.pathname }} replace />;
+  if (!user) return <Navigate to={area === 'faculty' ? facultyLoginPath() : '/login'} state={{ from: location.pathname }} replace />;
   const allowed = area === 'student' ? user.role === 'student' : user.role !== 'student';
   if (!allowed) return <Navigate to={homeFor(user)} replace />;
   return <Outlet />;

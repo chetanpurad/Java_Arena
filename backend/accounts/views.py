@@ -1,3 +1,4 @@
+import hmac
 import logging
 
 from django.conf import settings
@@ -35,6 +36,10 @@ def _send(to, subject, body):
         log.exception('Could not send email to %s', to)
 
 
+def gate_ok(key):
+    return hmac.compare_digest(str(key or ''), settings.FACULTY_LOGIN_KEY)
+
+
 def end_other_sessions(user, keep_key):
     from django.contrib.sessions.models import Session
     for session in Session.objects.filter(expire_date__gte=timezone.now()).exclude(session_key=keep_key):
@@ -67,6 +72,9 @@ class LoginView(APIView):
             raise ValidationError({'detail': 'USN and password are required.' if portal == 'student'
                                    else 'Email and password are required.'})
 
+        if portal == 'faculty' and not gate_ok(request.data.get('gate')):
+            # Faculty sign-in only works from the hidden faculty address.
+            return Response({'detail': INVALID_LOGIN}, status=status.HTTP_401_UNAUTHORIZED)
         if portal == 'student':
             user = User.objects.filter(role='student', roll_number__iexact=email).first()
         else:
@@ -92,6 +100,19 @@ class LoginView(APIView):
         if is_faculty_account:
             audit(request, 'auth.login', user, summary=f'{user.email} signed in')
         return Response(UserSerializer(user).data)
+
+
+class FacultyGateView(APIView):
+    """Tells the web app whether a hidden faculty address is the right one (rate limited)."""
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = [IPThrottle]
+    throttle_scope = 'sensitive'
+
+    def get(self, request):
+        if gate_ok(request.query_params.get('key')):
+            return Response({'ok': True})
+        return Response({'detail': 'Not found.'}, status=404)
 
 
 class LogoutView(APIView):
@@ -234,7 +255,9 @@ class InviteAcceptView(APIView):
         user.save()
         invite.used_at = timezone.now()
         invite.save(update_fields=['used_at'])
-        return Response({'detail': 'Account created. You can now sign in.'}, status=201)
+        # New faculty are told where the hidden faculty sign-in page is.
+        return Response({'detail': 'Account created. You can now sign in.',
+                         'login_path': f'/portal/{settings.FACULTY_LOGIN_KEY}'}, status=201)
 
 
 class TeamInvitesView(APIView):
@@ -254,7 +277,8 @@ class TeamInvitesView(APIView):
         link = f'{settings.FRONTEND_URL}/faculty/accept-invite?token={raw}'
         _send(email, 'You are invited to JavaArena as faculty',
               f'{request.user.full_name} invited you to join JavaArena as faculty.\n\n'
-              f'Create your account (link valid for 7 days):\n{link}')
+              f'Create your account (link valid for 7 days):\n{link}\n\n'
+              f'After that, sign in at: {settings.FRONTEND_URL}/portal/{settings.FACULTY_LOGIN_KEY}')
         audit(request, 'faculty.invite', invite, summary=f'Invited {email}')
         data = InviteSerializer(invite).data
         data['invite_link'] = link  # shown once so the admin can share it directly

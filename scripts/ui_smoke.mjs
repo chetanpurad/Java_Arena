@@ -12,6 +12,7 @@ import { join } from 'node:path';
 
 const BASE = process.env.UI_BASE || 'http://localhost:5173';
 const PASSWORD = 'JavaArena#2026';
+const FACULTY_PAGE = `/portal/${process.env.FACULTY_LOGIN_KEY || 'kletech-staff'}`;   // hidden faculty sign-in address
 const PORT = 9333;
 const browser = [
   process.env.BROWSER_BIN,
@@ -114,7 +115,7 @@ async function signIn(email, portal) {
   expectAnon = true;
   await open('/', 2000);
   await apiCall('POST', '/api/auth/logout/');
-  const user = await apiCall('POST', '/api/auth/login/', { [portal === 'student' ? 'usn' : 'email']: email, password: PASSWORD, portal });
+  const user = await apiCall('POST', '/api/auth/login/', { [portal === 'student' ? 'usn' : 'email']: email, password: PASSWORD, portal, gate: FACULTY_PAGE.split('/').pop() });
   expectAnon = false;
   if (!user?.id) throw new Error(`login failed for ${email}: ${JSON.stringify(user)}`);
 }
@@ -122,13 +123,13 @@ async function signIn(email, portal) {
 try {
   console.log(`UI smoke test against ${BASE}`);
   expectAnon = true;
-  for (const path of QUICK ? [] : ['/', '/login', '/register', '/faculty/login', '/forgot-password', '/reset-password?token=x', '/faculty/accept-invite']) {
+  for (const path of QUICK ? [] : ['/', '/login', '/register', FACULTY_PAGE, '/forgot-password', '/reset-password?token=x', '/faculty/accept-invite']) {
     const { issues } = await open(path, 2500);
     report('public', path, issues.filter((i) => !/HTTP 404 .*invite/.test(i)));
   }
 
   // ---- Real sign-in through the form (type, click, expect to land on the dashboard) ----
-  for (const [page, email, home] of [['/login', '01FE25BCS001', '/student'], ['/faculty/login', 'faculty@javaarena.local', '/faculty']]) {
+  for (const [page, email, home] of [['/login', '01FE25BCS001', '/student'], [FACULTY_PAGE, 'faculty@javaarena.local', '/faculty']]) {
     await open('/', 1500);
     await apiCall('POST', '/api/auth/logout/');
     await open(page, 2500);

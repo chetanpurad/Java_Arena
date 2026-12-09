@@ -5,7 +5,7 @@ import {
   Monitor, Moon, Network, Settings, Sun, Terminal, Trophy, User as UserIcon, Users, UsersRound, History, Layers, type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { useAuth } from '@/lib/auth';
+import { facultyLoginPath, useAuth } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { Avatar, IconButton, Menu, MenuItem } from './ui';
@@ -128,7 +128,7 @@ export function AppShell({ area }: { area: 'faculty' | 'student' }) {
   const signOut = async () => {
     await logout();
     toast.success('Signed out');
-    navigate(area === 'faculty' ? '/faculty/login' : '/login', { replace: true });
+    navigate(area === 'faculty' ? facultyLoginPath() : '/login', { replace: true });
   };
 
   const brand = (

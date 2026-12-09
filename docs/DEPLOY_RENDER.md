@@ -22,16 +22,18 @@ You do not need Docker or a running PC. Render builds the service from this repo
 
 1. In Render choose **New > Blueprint** and select your GitHub repository.
    Render reads `render.yaml` and proposes one service called `javaarena`.
-2. Fill in the three values it asks for:
+2. Fill in the values it asks for:
    - `DATABASE_URL`: the Neon connection string from step 1.
    - `ADMIN_EMAIL`: your email. This becomes the first administrator (faculty) account.
    - `ADMIN_PASSWORD`: a strong password, at least 8 characters.
+   - `FACULTY_LOGIN_KEY`: a secret word of your choice (letters, numbers, dashes), for example `kle-bca-staff-2026`.
+     Faculty sign in at `/portal/<this word>`. Students never see this address.
 3. Click **Apply**. The first build takes several minutes.
 
 ### 3. Use it
 
 - Your link is `https://<service-name>.onrender.com`.
-- **You:** open `/faculty/login` and sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+- **You:** open `/portal/<your FACULTY_LOGIN_KEY>` and sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Bookmark it.
   Invite other faculty from **Faculty Team** (the invitation link is shown on screen).
 - **Students:** open the link, choose **Create student account**, then sign in with their **USN**.
 - The starter question bank (12 coding problems, 10 MCQs) is created automatically. Edit or delete it freely.

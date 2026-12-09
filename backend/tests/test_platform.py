@@ -98,6 +98,16 @@ class AuthTests(Base):
         c.post('/api/auth/logout/')
         self.assertEqual(c.get('/api/auth/me/').status_code, 403)
 
+    def test_faculty_sign_in_needs_the_hidden_address_key(self):
+        c = APIClient()
+        creds = {'email': 'fac@x.edu', 'password': PW, 'portal': 'faculty'}
+        self.assertEqual(c.post('/api/auth/login/', creds, format='json').status_code, 401)
+        self.assertEqual(c.post('/api/auth/login/', {**creds, 'gate': 'guess'}, format='json').status_code, 401)
+        self.assertEqual(c.get('/api/auth/faculty-gate/?key=guess').status_code, 404)
+        self.assertEqual(c.get('/api/auth/faculty-gate/?key=kletech-staff').status_code, 200)
+        ok = c.post('/api/auth/login/', {**creds, 'gate': 'kletech-staff'}, format='json')
+        self.assertEqual((ok.status_code, ok.json()['role']), (200, 'faculty'))
+
     def test_deactivated_account_cannot_sign_in(self):
         self.student.is_active = False
         self.student.save()

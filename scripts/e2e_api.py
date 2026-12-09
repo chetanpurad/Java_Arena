@@ -13,6 +13,7 @@ import requests
 
 API = 'http://127.0.0.1:8000/api'
 PASSWORD = 'JavaArena#2026'
+FACULTY_KEY = 'kletech-staff'      # hidden faculty sign-in key (FACULTY_LOGIN_KEY)
 failures = []
 
 
@@ -26,7 +27,7 @@ class Client(requests.Session):
     def __init__(self, email, portal):
         super().__init__()
         self.get(f'{API}/auth/csrf/')
-        r = self.call('post', '/auth/login/', {('usn' if portal == 'student' else 'email'): email, 'password': PASSWORD, 'portal': portal})
+        r = self.call('post', '/auth/login/', {('usn' if portal == 'student' else 'email'): email, 'password': PASSWORD, 'portal': portal, 'gate': FACULTY_KEY})
         assert r.status_code == 200, r.text
         self.user = r.json()
 

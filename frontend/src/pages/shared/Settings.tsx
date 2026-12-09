@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, LogOut, Monitor, Moon, ScrollText, Server, Sun, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/lib/api';
-import { isFaculty, useAuth } from '@/lib/auth';
+import { facultyLoginPath, isFaculty, useAuth } from '@/lib/auth';
 import { useTheme, type ThemeChoice } from '@/lib/theme';
 import { cn, timeAgo } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
@@ -113,7 +113,7 @@ export default function Settings() {
 
   const signOut = async () => {
     await logout();
-    navigate(faculty ? '/faculty/login' : '/login', { replace: true });
+    navigate(faculty ? facultyLoginPath() : '/login', { replace: true });
   };
 
   return (

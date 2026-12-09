@@ -10,6 +10,7 @@ import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import { ForgotPassword, ResetPassword } from './pages/auth/Password';
 import AcceptInvite from './pages/auth/AcceptInvite';
+import FacultyGate from './pages/auth/FacultyGate';
 import NotFound from './pages/shared/NotFound';
 
 // Shared
@@ -55,7 +56,9 @@ export default function App() {
         <Route element={<GuestOnly />}>
           <Route path="/login" element={<Login portal="student" />} />
           <Route path="/register" element={<Register />} />
-          <Route path="/faculty/login" element={<Login portal="faculty" />} />
+          {/* Faculty sign in at a hidden address; the old public one no longer exists. */}
+          <Route path="/portal/:key" element={<FacultyGate />} />
+          <Route path="/faculty/login" element={<NotFound />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/faculty/accept-invite" element={<AcceptInvite />} />

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/lib/api';
@@ -37,9 +37,9 @@ export default function AcceptInvite() {
     if (Object.keys(er).length) return;
     setBusy(true);
     try {
-      await api.post('/api/auth/invite/', { token, full_name: name.trim(), designation: designation.trim(), password });
-      toast.success('Faculty account created. Sign in to continue.');
-      navigate('/faculty/login', { replace: true });
+      const res = await api.post<{ login_path?: string }>('/api/auth/invite/', { token, full_name: name.trim(), designation: designation.trim(), password });
+      toast.success('Faculty account created. Sign in to continue. Bookmark this sign-in page.');
+      navigate(res.login_path || '/login', { replace: true });
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length) setErrors(err.fields);
       else setFormError(errorMessage(err));
@@ -48,7 +48,7 @@ export default function AcceptInvite() {
     }
   };
 
-  const footer = <Link to="/faculty/login" className="font-medium text-accent-text hover:underline">Faculty sign in</Link>;
+  const footer = undefined;
   if (!token || invite.isError) {
     return (
       <AuthLayout portal="faculty" title="Invitation not valid" footer={footer}>

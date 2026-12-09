@@ -16,6 +16,8 @@ services:
         sync: false          # first administrator / faculty account (created on first start)
       - key: ADMIN_PASSWORD
         sync: false
+      - key: FACULTY_LOGIN_KEY
+        sync: false          # secret word in the hidden faculty sign-in address: /portal/<this>
       - key: RUNNER_MODE
         value: local
       - key: DEBUG

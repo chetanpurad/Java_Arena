@@ -6,7 +6,7 @@ import { homeFor, useAuth } from '@/lib/auth';
 import { Alert, Button, Checkbox, Field, Input } from '@/components/ui';
 import { AuthLayout, PasswordInput } from './AuthLayout';
 
-export default function Login({ portal }: { portal: 'student' | 'faculty' }) {
+export default function Login({ portal, gate }: { portal: 'student' | 'faculty'; gate?: string }) {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -29,7 +29,7 @@ export default function Login({ portal }: { portal: 'student' | 'faculty' }) {
     if (!idValid || !password) return;
     setBusy(true);
     try {
-      const user = await login(email.trim(), password, portal, remember);
+      const user = await login(email.trim(), password, portal, remember, gate);
       toast.success(`Welcome back, ${user.full_name.split(' ')[0]}`);
       const from = (location.state as { from?: string } | null)?.from;
       navigate(from && from.startsWith(homeFor(user)) ? from : homeFor(user), { replace: true });
