@@ -1,190 +1,193 @@
 """
-Django settings for codeplatform project.
+Django settings for JavaArena (evolved from the CodeArena `codeplatform` project).
+All secrets and environment-specific values come from environment variables / backend/.env.
 """
-
 from pathlib import Path
-from datetime import timedelta
-from decouple import config
+
 import dj_database_url
+from decouple import config
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# --------------------------------------------------------------------------
-# SECURITY
-# --------------------------------------------------------------------------
 
-SECRET_KEY = config(
-    "SECRET_KEY",
-    default="django-insecure-change-this-secret-key"
-)
+def _csv(value):
+    return [v.strip() for v in value.split(',') if v.strip()]
 
-DEBUG = config("DEBUG", default=False, cast=bool)
 
-ALLOWED_HOSTS = config(
-    "ALLOWED_HOSTS",
-    default="localhost,127.0.0.1",
-    cast=lambda v: [host.strip() for host in v.split(",")]
-)
+# ---- Security ------------------------------------------------------------------
+DEBUG = config('DEBUG', default=False, cast=bool)
+SECRET_KEY = config('SECRET_KEY', default='dev-only-insecure-key-change-me' if DEBUG else '')
+if not SECRET_KEY:
+    raise RuntimeError('SECRET_KEY must be set when DEBUG is False.')
 
-CSRF_TRUSTED_ORIGINS = [
-    "https://codeplatform.onrender.com",
-    "https://codeplatform-1.onrender.com",
-]
-# --------------------------------------------------------------------------
-# APPLICATIONS
-# --------------------------------------------------------------------------
+ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1', cast=_csv)
+CSRF_TRUSTED_ORIGINS = config('CSRF_TRUSTED_ORIGINS', default='http://localhost:5173,http://127.0.0.1:5173', cast=_csv)
+FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:5173').rstrip('/')
+# On Render the public hostname is provided automatically.
+RENDER_HOST = config('RENDER_EXTERNAL_HOSTNAME', default='')
+if RENDER_HOST:
+    ALLOWED_HOSTS.append(RENDER_HOST)
+    CSRF_TRUSTED_ORIGINS.append(f'https://{RENDER_HOST}')
+    FRONTEND_URL = config('FRONTEND_URL', default=f'https://{RENDER_HOST}').rstrip('/')
 
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+SESSION_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 14          # "remember me" lifetime
+SESSION_COOKIE_NAME = 'javaarena_session'
+CSRF_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_HTTPONLY = False                    # the SPA reads it to send X-CSRFToken
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'same-origin'
+X_FRAME_OPTIONS = 'DENY'
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = config('SECURE_SSL_REDIRECT', default=True, cast=bool)
+    SECURE_REDIRECT_EXEMPT = [r'^api/health/$']      # platform health checks use plain HTTP
+    SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30
+
+# ---- Applications ----------------------------------------------------------------
 INSTALLED_APPS = [
-    "django.contrib.admin",
-    "django.contrib.auth",
-    "django.contrib.contenttypes",
-    "django.contrib.sessions",
-    "django.contrib.messages",
-    "django.contrib.staticfiles",
-
-    "corsheaders",
-    "rest_framework",
-    "rest_framework_simplejwt",
-
-    "accounts",
-    "questions",
-    "submissions",
+    'django.contrib.admin',
+    'django.contrib.auth',
+    'django.contrib.contenttypes',
+    'django.contrib.sessions',
+    'django.contrib.messages',
+    'django.contrib.staticfiles',
+    'corsheaders',
+    'rest_framework',
+    'accounts',
+    'learning',
+    'questions',
+    'submissions',
+    'exams',
 ]
 
-AUTH_USER_MODEL = "accounts.User"
-
-# --------------------------------------------------------------------------
-# MIDDLEWARE
-# --------------------------------------------------------------------------
+AUTH_USER_MODEL = 'accounts.User'
 
 MIDDLEWARE = [
-    "django.middleware.security.SecurityMiddleware",
-    "corsheaders.middleware.CorsMiddleware",
-    "whitenoise.middleware.WhiteNoiseMiddleware",
-    "django.contrib.sessions.middleware.SessionMiddleware",
-    "django.middleware.common.CommonMiddleware",
-    "django.middleware.csrf.CsrfViewMiddleware",
-    "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "django.contrib.messages.middleware.MessageMiddleware",
-    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
+    'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.common.CommonMiddleware',
+    'django.middleware.csrf.CsrfViewMiddleware',
+    'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'django.contrib.messages.middleware.MessageMiddleware',
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-ROOT_URLCONF = "codeplatform.urls"
+ROOT_URLCONF = 'codeplatform.urls'
 
-# --------------------------------------------------------------------------
-# TEMPLATES
-# --------------------------------------------------------------------------
+TEMPLATES = [{
+    'BACKEND': 'django.template.backends.django.DjangoTemplates',
+    'DIRS': [],
+    'APP_DIRS': True,
+    'OPTIONS': {'context_processors': [
+        'django.template.context_processors.debug',
+        'django.template.context_processors.request',
+        'django.contrib.auth.context_processors.auth',
+        'django.contrib.messages.context_processors.messages',
+    ]},
+}]
 
-TEMPLATES = [
-    {
-        "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
-        "APP_DIRS": True,
-        "OPTIONS": {
-            "context_processors": [
-                "django.template.context_processors.debug",
-                "django.template.context_processors.request",
-                "django.contrib.auth.context_processors.auth",
-                "django.contrib.messages.context_processors.messages",
-            ],
-        },
-    },
-]
+WSGI_APPLICATION = 'codeplatform.wsgi.application'
 
-WSGI_APPLICATION = "codeplatform.wsgi.application"
-
-# --------------------------------------------------------------------------
-# DATABASE
-# --------------------------------------------------------------------------
-
+# ---- Database --------------------------------------------------------------------
+# PostgreSQL in every real environment (DATABASE_URL=postgres://...). With no
+# DATABASE_URL set, a local SQLite file is used so the project runs with zero setup.
 DATABASES = {
-    "default": dj_database_url.parse(
-        config("DATABASE_URL"),
+    'default': dj_database_url.parse(
+        config('DATABASE_URL', default=f"sqlite:///{(BASE_DIR / 'db.sqlite3').as_posix()}"),
         conn_max_age=600,
-        ssl_require=True,
+        ssl_require=config('DATABASE_SSL', default=False, cast=bool),
     )
 }
 
-# --------------------------------------------------------------------------
-# PASSWORD VALIDATION
-# --------------------------------------------------------------------------
-
+# ---- Passwords -------------------------------------------------------------------
+PASSWORD_HASHERS = [
+    'django.contrib.auth.hashers.Argon2PasswordHasher',      # Argon2id
+    'django.contrib.auth.hashers.PBKDF2PasswordHasher',      # verifies legacy CodeArena hashes; upgraded on login
+]
 AUTH_PASSWORD_VALIDATORS = [
-    {
-        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
-    },
-    {
-        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
-    },
-    {
-        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
-    },
-    {
-        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
-    },
+    {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator', 'OPTIONS': {'min_length': 8}},
+    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
-# --------------------------------------------------------------------------
-# INTERNATIONALIZATION
-# --------------------------------------------------------------------------
-
-LANGUAGE_CODE = "en-us"
-
-TIME_ZONE = "Asia/Kolkata"
-
+# ---- I18N ------------------------------------------------------------------------
+LANGUAGE_CODE = 'en-us'
+TIME_ZONE = config('TIME_ZONE', default='Asia/Kolkata')
 USE_I18N = True
-
 USE_TZ = True
 
-# --------------------------------------------------------------------------
-# STATIC FILES
-# --------------------------------------------------------------------------
+# ---- Static & uploads --------------------------------------------------------------
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage' if not DEBUG
+                    else 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+}
+# Built web app (frontend/dist). When present, Django serves the site itself, so the whole
+# platform is one service on one URL (used for hosting; in development Vite serves it).
+FRONTEND_DIST = Path(config('FRONTEND_DIST', default=str(BASE_DIR.parent / 'frontend' / 'dist')))
+if (FRONTEND_DIST / 'index.html').exists():
+    WHITENOISE_ROOT = FRONTEND_DIST
+# Uploaded lesson files are NOT publicly served; they go through an authenticated view.
+MEDIA_ROOT = Path(config('MEDIA_ROOT', default=str(BASE_DIR / 'media')))
+MAX_UPLOAD_BYTES = config('MAX_UPLOAD_MB', default=15, cast=int) * 1024 * 1024
+DATA_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_BYTES + 1024 * 1024
 
-STATIC_URL = "/static/"
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-STATIC_ROOT = BASE_DIR / "staticfiles"
-
-STATICFILES_STORAGE = (
-    "whitenoise.storage.CompressedManifestStaticFilesStorage"
-)
-
-# --------------------------------------------------------------------------
-# DEFAULT PRIMARY KEY
-# --------------------------------------------------------------------------
-
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-
-# --------------------------------------------------------------------------
-# DJANGO REST FRAMEWORK
-# --------------------------------------------------------------------------
-
+# ---- REST framework ----------------------------------------------------------------
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": (
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
-    ),
-    "DEFAULT_PERMISSION_CLASSES": (
-        "rest_framework.permissions.IsAuthenticated",
-    ),
+    # Cookie sessions; DRF's SessionAuthentication enforces CSRF on unsafe methods.
+    'DEFAULT_AUTHENTICATION_CLASSES': ('rest_framework.authentication.SessionAuthentication',),
+    'DEFAULT_PERMISSION_CLASSES': ('rest_framework.permissions.IsAuthenticated',),
+    'DEFAULT_RENDERER_CLASSES': ('rest_framework.renderers.JSONRenderer',),
+    'DEFAULT_THROTTLE_RATES': {
+        'login': config('THROTTLE_LOGIN', default='8/min'),
+        'password_reset': '5/hour',
+        'register': '10/hour',
+        'sensitive': '10/min',
+        'run': config('THROTTLE_RUN', default='30/min'),
+        'submit': config('THROTTLE_SUBMIT', default='12/min'),
+    },
 }
 
-# --------------------------------------------------------------------------
-# SIMPLE JWT
-# --------------------------------------------------------------------------
-
-SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(hours=8),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
-    "ROTATE_REFRESH_TOKENS": True,
-}
-
-# --------------------------------------------------------------------------
-# CORS
-# --------------------------------------------------------------------------
-
-CORS_ALLOWED_ORIGINS = config(
-    "CORS_ORIGINS",
-    default="https://codeplatform-1.onrender.com",
-    cast=lambda v: [origin.strip() for origin in v.split(",")],
-)
-
+# ---- CORS (only needed when the SPA is served from a different origin) --------------
+CORS_ALLOWED_ORIGINS = config('CORS_ORIGINS', default='', cast=_csv)
 CORS_ALLOW_CREDENTIALS = True
+
+# ---- Email ---------------------------------------------------------------------------
+EMAIL_BACKEND = config('EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')
+EMAIL_HOST = config('EMAIL_HOST', default='')
+EMAIL_PORT = config('EMAIL_PORT', default=587, cast=int)
+EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
+EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
+EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=True, cast=bool)
+DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='JavaArena <no-reply@javaarena.local>')
+
+# ---- Code execution service ------------------------------------------------------------
+# Untrusted code is never run in this process. It is sent to the isolated runner service.
+# RUNNER_MODE=docker: isolated runner service with Docker sandboxes (strongest isolation).
+# RUNNER_MODE=local : built-in runner for hosts that cannot start containers (e.g. Render).
+RUNNER_MODE = config('RUNNER_MODE', default='docker')
+RUNNER_URL = config('RUNNER_URL', default='http://127.0.0.1:8090').rstrip('/')
+RUNNER_SECRET = config('RUNNER_SECRET', default='dev-runner-secret' if DEBUG else '')
+ENABLED_LANGUAGES = ['java']
+MAX_SOURCE_BYTES = 64 * 1024
+
+# ---- Logging -----------------------------------------------------------------------------
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {'std': {'format': '%(asctime)s %(levelname)s %(name)s: %(message)s'}},
+    'handlers': {'console': {'class': 'logging.StreamHandler', 'formatter': 'std'}},
+    'root': {'handlers': ['console'], 'level': 'INFO'},
+    'loggers': {'django.request': {'level': 'ERROR'}, 'javaarena': {'level': 'INFO'}},
+}

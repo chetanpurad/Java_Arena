@@ -1,0 +1,164 @@
+"""
+In-process Java runner for hosts where Docker containers cannot be started
+(for example a single Render web service). Selected with RUNNER_MODE=local.
+
+It returns exactly the same structure as the Docker runner service (see /runner),
+so the judge does not care which one is in use.
+
+Isolation here is weaker than the Docker sandbox. What it does provide:
+  * student programs run as a separate, unprivileged OS user (when the app runs as
+    root inside its container) that cannot read the application's files or its
+    environment (database URL, secret key);
+  * a scrubbed environment and a private temporary working directory, removed afterwards;
+  * CPU-time, wall-clock, heap, output-size, file-size and process-count limits;
+  * one execution at a time by default, so a small host is not overwhelmed.
+What it does NOT provide: network isolation or a read-only filesystem.
+"""
+import os
+import re
+import shutil
+import signal
+import subprocess
+import tempfile
+import threading
+import time
+
+SANDBOX_UID = int(os.environ.get('SANDBOX_UID', '10001'))
+MAX_HEAP_MB = int(os.environ.get('LOCAL_RUNNER_MAX_HEAP_MB', '128'))
+COMPILE_TIMEOUT = int(os.environ.get('LOCAL_RUNNER_COMPILE_TIMEOUT_S', '60'))
+OUTPUT_LIMIT = 64 * 1024
+STDERR_LIMIT = 8 * 1024
+CLEAN_ENV = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'LANG': 'C.UTF-8', 'HOME': '/tmp',
+             'JAVA_HOME': os.environ.get('JAVA_HOME', '')}
+
+# Executions are queued: a small free host cannot run several JVMs at once.
+_slots = threading.BoundedSemaphore(int(os.environ.get('LOCAL_RUNNER_CONCURRENCY', '1')))
+
+
+def available():
+    return os.name == 'posix' and shutil.which('javac') is not None and shutil.which('java') is not None
+
+
+def layout(source):
+    """(file name, fully-qualified main class) for a Java source file."""
+    stripped = re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', ' ', source, flags=re.S)
+    public = re.search(r'\bpublic\s+(?:final\s+|abstract\s+)*(?:class|interface|enum|record)\s+([A-Za-z_]\w*)', stripped)
+    main_at = re.search(r'\bstatic\s+(?:public\s+)?void\s+main\s*\(', stripped)
+    main_class = None
+    if main_at:
+        for m in re.finditer(r'\bclass\s+([A-Za-z_]\w*)', stripped[:main_at.start()]):
+            main_class = m.group(1)
+    main_class = main_class or (public.group(1) if public else 'Main')
+    file_class = public.group(1) if public else main_class
+    package = re.search(r'^\s*package\s+([A-Za-z_][\w.]*)\s*;', stripped, flags=re.M)
+    return f'{file_class}.java', (f'{package.group(1)}.{main_class}' if package else main_class)
+
+
+def _as_sandbox_user():
+    """Drop to the unprivileged user when we are able to (app running as root in its container)."""
+    if hasattr(os, 'geteuid') and os.geteuid() == 0:
+        return {'user': SANDBOX_UID, 'group': SANDBOX_UID, 'extra_groups': []}
+    return {}
+
+
+def _run(script, cwd, stdin=b'', wall=30):
+    """Run a shell script in its own process group; kill the whole group on timeout."""
+    proc = subprocess.Popen(['bash', '-c', script], cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, env=CLEAN_ENV, start_new_session=True, **_as_sandbox_user())
+    try:
+        proc.communicate(stdin, timeout=wall)
+        return proc.returncode, False
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        proc.wait()
+        return 137, True
+
+
+def _read(path, limit):
+    try:
+        with open(path, 'rb') as f:
+            return f.read(limit).decode('utf-8', 'replace')
+    except OSError:
+        return ''
+
+
+def _cleanup(workdir):
+    if _as_sandbox_user():
+        # Nothing the student started may outlive the request.
+        subprocess.run(['pkill', '-KILL', '-u', str(SANDBOX_UID)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    shutil.rmtree(workdir, ignore_errors=True)
+
+
+LIMITS = 'ulimit -c 0; ulimit -f 32768; ulimit -n 256; ulimit -u 256 2>/dev/null; '
+
+
+def execute(source, stdins, time_limit, memory_mb):
+    if not available():
+        return {'error': 'Java is not installed on this server.'}
+    heap = max(32, min(int(memory_mb), MAX_HEAP_MB))
+    wall_limit = time_limit * 3 + 10          # generous: small hosts have a fraction of a CPU
+    filename, main_class = layout(source)
+    if not _slots.acquire(timeout=240):
+        return {'error': 'The server is busy running other programs. Please try again in a moment.'}
+    workdir = tempfile.mkdtemp(prefix='javaarena-')
+    try:
+        os.makedirs(os.path.join(workdir, 'out'))
+        with open(os.path.join(workdir, filename), 'w', encoding='utf-8') as f:
+            f.write(source)
+        if _as_sandbox_user():
+            for root, dirs, files in os.walk(workdir):
+                for name in [root] + [os.path.join(root, n) for n in files]:
+                    os.chown(name, SANDBOX_UID, SANDBOX_UID)
+        os.chmod(workdir, 0o700)
+
+        started = time.monotonic()
+        code, timed_out = _run(
+            f'{LIMITS}exec javac -J-Xmx{max(MAX_HEAP_MB, 128)}m -J-XX:+UseSerialGC -J-XX:TieredStopAtLevel=1 -J-Xshare:auto '
+            f'-encoding UTF-8 -nowarn -d out {filename} > compile.log 2>&1', workdir, wall=COMPILE_TIMEOUT)
+        compile_ms = int((time.monotonic() - started) * 1000)
+        compile_out = _read(os.path.join(workdir, 'compile.log'), 16000)
+        if code != 0:
+            if timed_out:
+                compile_out = (compile_out + '\nCompilation timed out.').strip()
+            return {'compile': {'ok': False, 'output': compile_out or 'Compilation failed.', 'time_ms': compile_ms}, 'runs': []}
+
+        runs = []
+        for stdin in stdins:
+            for name in ('stdout', 'stderr', 'meta'):
+                try:
+                    os.remove(os.path.join(workdir, name))
+                except OSError:
+                    pass
+            script = (
+                f'{LIMITS}ulimit -t {time_limit}; '
+                f'/usr/bin/time -f "%e %U %S %M" -o meta timeout -k 1 {wall_limit} '
+                f'java -Xmx{heap}m -Xss8m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:MaxMetaspaceSize=64m -Xshare:auto '
+                f'-cp out {main_class} > stdout 2> stderr')
+            code, killed = _run(script, workdir, stdin=stdin.encode(), wall=wall_limit + 10)
+            try:
+                elapsed, user, system, max_rss = _read(os.path.join(workdir, 'meta'), 400).strip().split('\n')[-1].split()
+                wall_ms, cpu_ms, memory_kb = int(float(elapsed) * 1000), int((float(user) + float(system)) * 1000), int(max_rss)
+            except (ValueError, IndexError):
+                wall_ms, cpu_ms, memory_kb = (wall_limit * 1000 if killed else 0), 0, 0
+            stderr = _read(os.path.join(workdir, 'stderr'), STDERR_LIMIT)
+            try:
+                out_size = os.path.getsize(os.path.join(workdir, 'stdout'))
+            except OSError:
+                out_size = 0
+            timed_out = (killed or cpu_ms >= time_limit * 1000 - 100
+                         or (code in (124, 137) and wall_ms >= wall_limit * 1000 - 300))
+            time_ms = cpu_ms
+            if timed_out:
+                time_ms = max(cpu_ms, time_limit * 1000) if cpu_ms >= time_limit * 1000 - 100 else wall_ms
+            oom = (not timed_out) and (code == 137 or 'java.lang.OutOfMemoryError' in stderr)
+            runs.append({'stdout': _read(os.path.join(workdir, 'stdout'), OUTPUT_LIMIT), 'stderr': stderr, 'exit_code': code,
+                         'time_ms': time_ms, 'memory_kb': memory_kb, 'timed_out': timed_out, 'oom': oom,
+                         'output_truncated': out_size > OUTPUT_LIMIT})
+        return {'compile': {'ok': True, 'output': compile_out, 'time_ms': compile_ms}, 'runs': runs}
+    finally:
+        _cleanup(workdir)
+        _slots.release()
+

@@ -9,11 +9,20 @@ __pycache__/
 backend/.env
 *.sqlite3
 staticfiles/
+backend/media/
 
-# Node / React
+# Runner
+runner/.env
+
+# Node / frontend
 frontend/node_modules/
-frontend/build/
+frontend/dist/
+frontend/.npmrc
 npm-debug.log*
+
+# Local caches and temp files (kept inside the project folder, off the system drive)
+.cache/
+.tmp/
 
 # Editor / OS
 .vscode/

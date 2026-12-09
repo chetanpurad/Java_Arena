@@ -1,85 +1,122 @@
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
-from rest_framework.validators import UniqueValidator
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
-from rest_framework_simplejwt.exceptions import AuthenticationFailed
+
+from .models import Department, FacultyInvite, AuditLog
 
 User = get_user_model()
 
 
+def check_password_strength(password, user=None):
+    try:
+        validate_password(password, user)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(list(exc.messages))
+    return password
+
+
+def email_taken(email, exclude_pk=None):
+    qs = User.objects.filter(email__iexact=email.strip())
+    if exclude_pk:
+        qs = qs.exclude(pk=exclude_pk)
+    return qs.exists()
+
+
+class DepartmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Department
+        fields = ['id', 'name', 'code']
+
+
 class UserSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = User
-        fields = ['id', 'username', 'email', 'first_name', 'last_name',
-                  'role', 'is_approved', 'department', 'roll_number', 'created_at']
-
-
-class StudentSignupSerializer(serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True, min_length=6)
-    # Shown to students as "SRN" (Student Registration Number); the model
-    # field keeps its original roll_number name.
-    roll_number = serializers.CharField(
-        required=True, allow_blank=False, max_length=50, label='SRN',
-        validators=[UniqueValidator(
-            queryset=User.objects.all(),
-            message='A student with this SRN already exists.',
-        )],
-    )
+    """Safe public representation. Never includes the password hash."""
+    department = DepartmentSerializer(source='dept', read_only=True)
+    usn = serializers.CharField(source='roll_number', read_only=True)
 
     class Meta:
         model = User
-        fields = ['username', 'email', 'first_name', 'last_name', 'password', 'roll_number']
-
-    def create(self, validated_data):
-        password = validated_data.pop('password')
-        user = User(role='student', is_approved=True, **validated_data)
-        user.set_password(password)
-        user.save()
-        return user
+        fields = ['id', 'email', 'full_name', 'role', 'is_active', 'department', 'usn',
+                  'semester', 'section', 'designation', 'created_at', 'last_login', 'last_seen_at']
+        read_only_fields = fields
 
 
-class FacultySignupSerializer(serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True, min_length=6)
+class StudentWriteSerializer(serializers.ModelSerializer):
+    """Used for self-registration and for faculty adding / editing students."""
+    usn = serializers.CharField(source='roll_number', max_length=50)
+    department = serializers.PrimaryKeyRelatedField(source='dept', queryset=Department.objects.all())
+    password = serializers.CharField(write_only=True, required=False, trim_whitespace=False)
+    semester = serializers.IntegerField(min_value=1, max_value=8)
+    section = serializers.RegexField(r'^[A-Za-z]{1,2}$', max_length=2)
+    full_name = serializers.CharField(max_length=150, min_length=2)
+    email = serializers.EmailField()
 
     class Meta:
         model = User
-        fields = ['username', 'email', 'first_name', 'last_name', 'password', 'department']
+        fields = ['full_name', 'usn', 'email', 'department', 'semester', 'section', 'password', 'is_active']
+        extra_kwargs = {'is_active': {'required': False}}
 
-    def create(self, validated_data):
-        password = validated_data.pop('password')
-        # Faculty accounts are inactive (unapproved) until an admin approves them.
-        user = User(role='faculty', is_approved=False, **validated_data)
-        user.set_password(password)
-        user.save()
-        return user
+    def validate_email(self, value):
+        if email_taken(value, self.instance.pk if self.instance else None):
+            raise serializers.ValidationError('An account with this email already exists.')
+        return value.lower()
 
+    def validate_usn(self, value):
+        value = value.strip().upper()
+        qs = User.objects.filter(roll_number__iexact=value)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError('A student with this USN already exists.')
+        return value
 
-class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
-    """
-    Extends the default JWT login to:
-      - reject faculty accounts that have not yet been approved by an admin
-      - include role/approval info in the returned token payload/response
-    """
-
-    @classmethod
-    def get_token(cls, user):
-        token = super().get_token(user)
-        token['role'] = user.role
-        token['username'] = user.username
-        token['is_approved'] = user.is_approved
-        return token
+    def validate_section(self, value):
+        return value.upper()
 
     def validate(self, attrs):
-        data = super().validate(attrs)
-        user = self.user
+        if not self.instance and not attrs.get('password'):
+            raise serializers.ValidationError({'password': 'Password is required.'})
+        if attrs.get('password'):
+            check_password_strength(attrs['password'])
+        return attrs
 
-        if user.role == 'faculty' and not user.is_approved:
-            raise AuthenticationFailed(
-                'Your faculty account is pending admin approval. Please try again later.'
-            )
+    def create(self, validated_data):
+        password = validated_data.pop('password')
+        user = User(role='student', is_approved=True, username=validated_data['email'], **validated_data)
+        user.set_password(password)
+        user.save()
+        return user
 
-        data['role'] = user.role
-        data['username'] = user.username
-        data['is_approved'] = user.is_approved
-        data['user_id'] = user.id
-        return data
+    def update(self, instance, validated_data):
+        password = validated_data.pop('password', None)
+        for k, v in validated_data.items():
+            setattr(instance, k, v)
+        if 'email' in validated_data:
+            instance.username = validated_data['email']
+        if password:
+            instance.set_password(password)
+        instance.save()
+        return instance
+
+
+class InviteSerializer(serializers.ModelSerializer):
+    department = DepartmentSerializer(source='dept', read_only=True)
+    invited_by = serializers.CharField(source='invited_by.full_name', read_only=True, default='')
+    status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = FacultyInvite
+        fields = ['id', 'email', 'full_name', 'department', 'invited_by', 'created_at', 'expires_at', 'status']
+
+    def get_status(self, obj):
+        if obj.used_at:
+            return 'accepted'
+        return 'pending' if obj.is_valid else 'expired'
+
+
+class AuditLogSerializer(serializers.ModelSerializer):
+    actor = serializers.CharField(source='actor.full_name', read_only=True, default='System')
+
+    class Meta:
+        model = AuditLog
+        fields = ['id', 'actor', 'action', 'target_type', 'target_id', 'summary', 'ip_address', 'created_at']

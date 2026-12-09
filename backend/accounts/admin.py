@@ -1,13 +1,23 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from .models import User
+
+from .models import User, Department, AuditLog
 
 
-class CustomUserAdmin(UserAdmin):
-    list_display = ('username', 'email', 'role', 'is_approved', 'is_staff')
+@admin.register(User)
+class JavaArenaUserAdmin(UserAdmin):
+    list_display = ('email', 'full_name', 'role', 'is_active', 'roll_number', 'semester', 'section')
+    list_filter = ('role', 'is_active', 'semester', 'section')
+    search_fields = ('email', 'full_name', 'roll_number')
     fieldsets = UserAdmin.fieldsets + (
-        ('Platform Info', {'fields': ('role', 'is_approved', 'department', 'roll_number')}),
+        ('JavaArena', {'fields': ('role', 'full_name', 'dept', 'roll_number', 'semester', 'section', 'designation')}),
     )
 
 
-admin.site.register(User, CustomUserAdmin)
+admin.site.register(Department)
+
+
+@admin.register(AuditLog)
+class AuditLogAdmin(admin.ModelAdmin):
+    list_display = ('created_at', 'actor', 'action', 'summary')
+    readonly_fields = [f.name for f in AuditLog._meta.fields]

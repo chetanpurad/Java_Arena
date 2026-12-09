@@ -1,0 +1,57 @@
+# Hosting JavaArena on Render (free)
+
+One Render web service runs everything: the website, the API and the Java compiler.
+You share its link; students sign up, sign in with their USN and take examinations.
+You do not need Docker or a running PC. Render builds the service from this repository.
+
+## What you need (all free)
+
+1. A **GitHub** account with this project pushed to a repository.
+2. A **Neon** account (neon.tech) for the PostgreSQL database.
+3. A **Render** account (render.com).
+
+## Steps
+
+### 1. Create the database (Neon)
+
+1. Sign in at neon.tech and create a project (any name, nearest region).
+2. Copy the **connection string**. It looks like
+   `postgresql://user:password@ep-xxxx.region.aws.neon.tech/neondb?sslmode=require`.
+
+### 2. Create the service (Render)
+
+1. In Render choose **New > Blueprint** and select your GitHub repository.
+   Render reads `render.yaml` and proposes one service called `javaarena`.
+2. Fill in the three values it asks for:
+   - `DATABASE_URL`: the Neon connection string from step 1.
+   - `ADMIN_EMAIL`: your email. This becomes the first administrator (faculty) account.
+   - `ADMIN_PASSWORD`: a strong password, at least 8 characters.
+3. Click **Apply**. The first build takes several minutes.
+
+### 3. Use it
+
+- Your link is `https://<service-name>.onrender.com`.
+- **You:** open `/faculty/login` and sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+  Invite other faculty from **Faculty Team** (the invitation link is shown on screen).
+- **Students:** open the link, choose **Create student account**, then sign in with their **USN**.
+- The starter question bank (12 coding problems, 10 MCQs) is created automatically. Edit or delete it freely.
+
+## Limits of the free plan (please read)
+
+- **Sleeps when idle.** After about 15 minutes without visitors the service sleeps; the next visit
+  takes about a minute to wake it. Open the link a few minutes before an examination starts.
+- **Java runs slowly.** The free service has very little CPU and 512 MB of memory. Compiling and
+  running one Java program takes roughly 10 to 60 seconds, and programs run one at a time, so
+  students wait in a queue. MCQ examinations are unaffected. For a coding examination with a whole
+  class, use a paid Render plan (more CPU) or keep the class small.
+- **Weaker isolation than the Docker sandbox.** On Render, student programs run as a separate
+  restricted user inside the same service with time, memory and output limits. They cannot read the
+  application's files, the database address or the secret key, but network access is not blocked.
+- **Password-reset emails** need an email provider. Without one, reset links are only written to
+  the service log. Add `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` and
+  `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend` in Render to enable them.
+- **Free database size** on Neon is limited (about 0.5 GB), which is plenty for a class.
+
+## Updating
+
+Push changes to GitHub; Render rebuilds and redeploys automatically. Your data stays in Neon.

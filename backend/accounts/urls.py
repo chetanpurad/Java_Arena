@@ -1,21 +1,26 @@
 from django.urls import path
-from rest_framework_simplejwt.views import TokenRefreshView
 from . import views
 
 urlpatterns = [
-    # Auth
-    path('login/', views.CustomTokenObtainPairView.as_view(), name='token_obtain_pair'),
-    path('login/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
-    path('me/', views.MeView.as_view(), name='me'),
+    path('csrf/', views.CsrfView.as_view()),
+    path('login/', views.LoginView.as_view()),
+    path('logout/', views.LogoutView.as_view()),
+    path('me/', views.MeView.as_view()),
+    path('register/', views.StudentRegisterView.as_view()),
+    path('departments/', views.DepartmentListView.as_view()),
+    path('password/change/', views.ChangePasswordView.as_view()),
+    path('password/forgot/', views.ForgotPasswordView.as_view()),
+    path('password/reset/', views.ResetPasswordView.as_view()),
+    path('invite/', views.InviteAcceptView.as_view()),
 
-    # Signup
-    path('signup/student/', views.StudentSignupView.as_view(), name='student_signup'),
-    path('signup/faculty/', views.FacultySignupView.as_view(), name='faculty_signup'),
+    # Admin: faculty team management (invitation only)
+    path('team/invites/', views.TeamInvitesView.as_view()),
+    path('team/invites/<int:pk>/', views.TeamInvitesView.as_view()),
+    path('team/faculty/', views.TeamFacultyView.as_view()),
+    path('team/faculty/<int:pk>/', views.TeamFacultyView.as_view()),
 
-    # Admin management
-    path('admin/faculty/pending/', views.PendingFacultyListView.as_view(), name='pending_faculty'),
-    path('admin/faculty/', views.FacultyListView.as_view(), name='faculty_list'),
-    path('admin/students/', views.StudentListView.as_view(), name='student_list'),
-    path('admin/faculty/<int:user_id>/approve/', views.ApproveFacultyView.as_view(), name='approve_faculty'),
-    path('admin/users/<int:user_id>/delete/', views.DeleteUserView.as_view(), name='delete_user'),
+    # Faculty: student management
+    path('students/', views.StudentListCreateView.as_view()),
+    path('students/<int:pk>/', views.StudentDetailView.as_view()),
+    path('audit/', views.AuditLogView.as_view()),
 ]

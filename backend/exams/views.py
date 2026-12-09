@@ -1,0 +1,561 @@
+from datetime import timedelta
+from decimal import Decimal, InvalidOperation
+
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.db.models import F
+from django.http import HttpResponse
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from openpyxl import Workbook
+from rest_framework.exceptions import ValidationError
+from rest_framework.generics import get_object_or_404
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from accounts.permissions import IsFaculty, IsStudent
+from accounts.utils import audit, IPThrottle
+from questions.models import MCQQuestion, Question
+from questions.serializers import student_mcq, student_problem_detail, topic_brief
+from submissions import judge
+from submissions.views import read_code, raw_run, runner_down
+from . import services
+from .models import Exam, ExamQuestion, ExamAssignment, ExamAttempt
+
+User = get_user_model()
+
+
+def exam_qs():
+    return Exam.objects.prefetch_related('exam_questions')
+
+
+def exam_brief(exam):
+    return {
+        'id': exam.id, 'title': exam.title, 'instructions': exam.instructions, 'semester': exam.semester,
+        'section': exam.section, 'start_at': exam.start_at, 'end_at': exam.end_at,
+        'duration_minutes': exam.duration_minutes, 'total_marks': exam.total_marks,
+        'passing_marks': exam.passing_marks, 'max_attempts': exam.max_attempts,
+        'negative_marks': exam.negative_marks, 'kind': exam.kind, 'phase': exam.phase(),
+        'question_count': len(exam.exam_questions.all()),
+        'require_fullscreen': exam.require_fullscreen, 'max_violations': exam.max_violations,
+    }
+
+
+def _loaded_questions(exam):
+    return (exam.exam_questions.select_related('mcq', 'coding', 'mcq__topic', 'coding__topic')
+            .prefetch_related('mcq__options', 'coding__test_cases', 'coding__code_templates'))
+
+
+def student_question(eq):
+    """Student-safe exam question (no correct flags, explanations, hidden cases or driver code)."""
+    data = {'id': eq.id, 'marks': eq.marks, 'type': 'mcq' if eq.mcq_id else 'coding'}
+    if eq.mcq_id:
+        data['mcq'] = student_mcq(eq.mcq)
+    else:
+        problem = student_problem_detail(eq.coding)
+        problem.pop('status', None)
+        data['coding'] = problem
+    return data
+
+
+# =========================== Faculty ====================================================
+def _dec(value, field, minimum=Decimal('0')):
+    try:
+        d = Decimal(str(value))
+    except (InvalidOperation, TypeError):
+        raise ValidationError({field: 'Enter a valid number.'})
+    if d < minimum or d > 9999:
+        raise ValidationError({field: 'Value is out of range.'})
+    return d
+
+
+def _apply_exam_payload(exam, data, creating):
+    errors = {}
+
+    def text(key, limit, required=False):
+        if key in data or (creating and required):
+            value = str(data.get(key, '')).strip()
+            if required and not value:
+                errors[key] = 'This field is required.'
+            setattr(exam, key, value[:limit])
+
+    text('title', 200, required=True)
+    text('instructions', 20000)
+    if 'semester' in data:
+        exam.semester = int(data['semester']) if data['semester'] not in (None, '') else None
+    if 'section' in data:
+        exam.section = str(data['section'] or '').strip().upper()[:5]
+    for key in ('start_at', 'end_at'):
+        if key in data or creating:
+            dt = parse_datetime(str(data.get(key, '')))
+            if dt is None:
+                errors[key] = 'Enter a valid date and time.'
+            else:
+                setattr(exam, key, dt if timezone.is_aware(dt) else timezone.make_aware(dt))
+    for key, lo, hi in (('duration_minutes', 1, 600), ('max_attempts', 1, 10), ('max_violations', 0, 20)):
+        if key in data:
+            try:
+                value = int(data[key])
+            except (TypeError, ValueError):
+                value = -1
+            if not lo <= value <= hi:
+                errors[key] = f'Must be between {lo} and {hi}.'
+            else:
+                setattr(exam, key, value)
+    if 'passing_marks' in data:
+        exam.passing_marks = _dec(data['passing_marks'], 'passing_marks')
+    if 'negative_marks' in data:
+        exam.negative_marks = _dec(data['negative_marks'], 'negative_marks')
+    for key in ('shuffle_questions', 'allow_review', 'require_fullscreen'):
+        if key in data:
+            setattr(exam, key, bool(data[key]))
+    if not errors and exam.start_at and exam.end_at and exam.end_at <= exam.start_at:
+        errors['end_at'] = 'End time must be after the start time.'
+    if errors:
+        raise ValidationError(errors)
+
+
+def _write_questions(exam, items):
+    if not isinstance(items, list):
+        raise ValidationError({'questions': 'Expected a list.'})
+    rows, seen = [], set()
+    for i, item in enumerate(items):
+        kind, qid = item.get('type'), item.get('id')
+        if kind not in ('mcq', 'coding') or (kind, qid) in seen:
+            raise ValidationError({'questions': 'Invalid or duplicate question in selection.'})
+        seen.add((kind, qid))
+        model = MCQQuestion if kind == 'mcq' else Question
+        obj = model.objects.filter(pk=qid).first()
+        if obj is None:
+            raise ValidationError({'questions': 'A selected question no longer exists.'})
+        marks = _dec(item.get('marks', obj.marks), 'questions', Decimal('0.25'))
+        rows.append(ExamQuestion(exam=exam, order=i, marks=marks, **{kind: obj}))
+    exam.exam_questions.all().delete()
+    ExamQuestion.objects.bulk_create(rows)
+
+
+def _write_assignments(exam, ids):
+    if not isinstance(ids, list):
+        raise ValidationError({'student_ids': 'Expected a list.'})
+    students = User.objects.filter(pk__in=ids, role='student')
+    exam.assignments.all().delete()
+    ExamAssignment.objects.bulk_create([ExamAssignment(exam=exam, student=s) for s in students])
+
+
+def faculty_exam_detail(exam):
+    data = exam_brief(exam)
+    data.update(status=exam.status, shuffle_questions=exam.shuffle_questions, allow_review=exam.allow_review,
+                attempt_count=exam.attempts.count(), questions=[], created_at=exam.created_at)
+    for eq in _loaded_questions(exam):
+        q = eq.mcq or eq.coding
+        data['questions'].append({
+            'exam_question_id': eq.id, 'type': 'mcq' if eq.mcq_id else 'coding', 'id': q.id, 'marks': eq.marks,
+            'title': q.statement[:160] if eq.mcq_id else q.title, 'difficulty': q.difficulty,
+            'topic': topic_brief(q.topic)})
+    data['students'] = [{'id': a.student_id, 'full_name': a.student.full_name, 'usn': a.student.roll_number}
+                        for a in exam.assignments.select_related('student')]
+    return data
+
+
+class FacultyExamsView(APIView):
+    permission_classes = [IsFaculty]
+
+    def get(self, request):
+        rows = []
+        for exam in exam_qs():
+            row = exam_brief(exam)
+            row.update(status=exam.status, attempt_count=exam.attempts.exclude(status='in_progress').count(),
+                       allow_review=exam.allow_review)
+            rows.append(row)
+        return Response(rows)
+
+    @transaction.atomic
+    def post(self, request):
+        exam = Exam(created_by=request.user)
+        _apply_exam_payload(exam, request.data, creating=True)
+        exam.save()
+        _write_questions(exam, request.data.get('questions', []))
+        _write_assignments(exam, request.data.get('student_ids', []))
+        audit(request, 'exam.create', exam)
+        return Response(faculty_exam_detail(exam), status=201)
+
+
+class FacultyExamDetailView(APIView):
+    permission_classes = [IsFaculty]
+
+    def get(self, request, pk):
+        return Response(faculty_exam_detail(get_object_or_404(exam_qs(), pk=pk)))
+
+    @transaction.atomic
+    def patch(self, request, pk):
+        exam = get_object_or_404(Exam, pk=pk)
+        _apply_exam_payload(exam, request.data, creating=False)
+        exam.save()
+        if 'questions' in request.data:
+            if exam.attempts.exists():
+                raise ValidationError({'questions': 'Questions cannot be changed after students have started this examination.'})
+            _write_questions(exam, request.data['questions'])
+        if 'student_ids' in request.data:
+            _write_assignments(exam, request.data['student_ids'])
+        audit(request, 'exam.update', exam, fields=sorted(request.data.keys()))
+        return Response(faculty_exam_detail(exam))
+
+    def delete(self, request, pk):
+        exam = get_object_or_404(Exam, pk=pk)
+        if exam.attempts.exists() and not request.query_params.get('force'):
+            return Response({'detail': 'This examination has student attempts. Deleting it removes their results.'},
+                            status=409)
+        audit(request, 'exam.delete', exam, attempts=exam.attempts.count())
+        exam.delete()
+        return Response(status=204)
+
+
+class FacultyExamPublishView(APIView):
+    permission_classes = [IsFaculty]
+
+    def post(self, request, pk):
+        exam = get_object_or_404(exam_qs(), pk=pk)
+        publish = bool(request.data.get('publish', True))
+        if publish:
+            if not exam.exam_questions.exists():
+                raise ValidationError({'detail': 'Add at least one question before publishing.'})
+            if exam.end_at <= timezone.now():
+                raise ValidationError({'detail': 'The end time is in the past. Update the schedule first.'})
+            if exam.passing_marks > exam.total_marks:
+                raise ValidationError({'detail': 'Passing marks cannot exceed total marks.'})
+        exam.status = 'published' if publish else 'draft'
+        exam.save(update_fields=['status'])
+        audit(request, 'exam.publish' if publish else 'exam.unpublish', exam)
+        return Response(faculty_exam_detail(exam))
+
+
+class FacultyExamPreviewView(APIView):
+    """The complete examination exactly as a student will see it."""
+    permission_classes = [IsFaculty]
+
+    def get(self, request, pk):
+        exam = get_object_or_404(exam_qs(), pk=pk)
+        data = exam_brief(exam)
+        data['questions'] = [student_question(eq) for eq in _loaded_questions(exam)]
+        return Response(data)
+
+
+def attempt_row(a):
+    return {'attempt_id': a.id, 'attempt_no': a.attempt_no, 'status': a.status, 'score': a.score,
+            'total_marks': a.total_marks, 'passed': a.passed, 'evaluated': a.evaluated_at is not None,
+            'mcq_correct': a.mcq_correct, 'mcq_wrong': a.mcq_wrong, 'tab_switch_count': a.tab_switch_count,
+            'malpractice': a.malpractice, 'malpractice_note': a.malpractice_note,
+            'started_at': a.started_at, 'submitted_at': a.submitted_at}
+
+
+class FacultyExamResultsView(APIView):
+    permission_classes = [IsFaculty]
+
+    def get(self, request, pk):
+        exam = get_object_or_404(exam_qs(), pk=pk)
+        services.close_expired(exam.attempts.all())
+        attempts = list(exam.attempts.exclude(status='in_progress').select_related('student').order_by('-score'))
+        for a in attempts:
+            if a.evaluated_at is None and a.submitted_at and a.submitted_at < timezone.now() - timedelta(minutes=2):
+                services.ensure_evaluated(a)
+        rows = []
+        for a in attempts:
+            row = attempt_row(a)
+            row['student'] = {'id': a.student_id, 'full_name': a.student.full_name, 'usn': a.student.roll_number,
+                              'semester': a.student.semester, 'section': a.student.section}
+            rows.append(row)
+
+        if request.query_params.get('export') == 'xlsx':
+            wb = Workbook()
+            ws = wb.active
+            ws.title = 'Results'
+            ws.append(['Student', 'USN', 'Semester', 'Section', 'Attempt', 'Score', 'Total', 'Result',
+                       'MCQ correct', 'MCQ wrong', 'Violations', 'Malpractice', 'Started', 'Submitted', 'Status'])
+            for r in rows:
+                s = r['student']
+                ws.append([s['full_name'], s['usn'], s['semester'], s['section'], r['attempt_no'], float(r['score']),
+                           float(r['total_marks']), 'Pass' if r['passed'] else 'Fail', r['mcq_correct'], r['mcq_wrong'],
+                           r['tab_switch_count'], 'BOOKED' if r['malpractice'] else '', timezone.localtime(r['started_at']).strftime('%d-%m-%Y %H:%M'),
+                           timezone.localtime(r['submitted_at']).strftime('%d-%m-%Y %H:%M') if r['submitted_at'] else '',
+                           r['status']])
+            resp = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            resp['Content-Disposition'] = f'attachment; filename="exam_{exam.id}_results.xlsx"'
+            wb.save(resp)
+            audit(request, 'exam.export_results', exam)
+            return resp
+
+        # Best attempt per student drives the summary statistics.
+        best = {}
+        for a in attempts:
+            if a.student_id not in best or a.score > best[a.student_id].score:
+                best[a.student_id] = a
+        scores = [float(a.score) for a in best.values()]
+        summary = {
+            'students_attempted': len(best), 'in_progress': exam.attempts.filter(status='in_progress').count(),
+            'average': round(sum(scores) / len(scores), 2) if scores else 0,
+            'highest': max(scores) if scores else 0, 'lowest': min(scores) if scores else 0,
+            'pass_percentage': round(100 * sum(1 for a in best.values() if a.passed) / len(best), 1) if best else 0,
+        }
+        # Question-wise accuracy
+        stats = {}
+        from .models import StudentAnswer
+        for ans in StudentAnswer.objects.filter(attempt__in=attempts):
+            s = stats.setdefault(ans.exam_question_id, {'answered': 0, 'correct': 0, 'marks': Decimal('0')})
+            s['answered'] += ans.answered
+            s['correct'] += ans.is_correct is True
+            s['marks'] += ans.awarded_marks
+        questions = []
+        for i, eq in enumerate(_loaded_questions(exam), start=1):
+            s = stats.get(eq.id, {'answered': 0, 'correct': 0, 'marks': Decimal('0')})
+            q = eq.mcq or eq.coding
+            questions.append({'number': i, 'type': 'mcq' if eq.mcq_id else 'coding', 'marks': eq.marks,
+                              'title': q.statement[:120] if eq.mcq_id else q.title, 'answered': s['answered'],
+                              'correct': s['correct'], 'attempts': len(attempts),
+                              'average_marks': round(float(s['marks']) / len(attempts), 2) if attempts else 0})
+        return Response({'exam': exam_brief(exam), 'summary': summary, 'attempts': rows, 'questions': questions})
+
+
+def attempt_review(attempt, reveal):
+    """Per-question breakdown of an evaluated attempt. `reveal` adds answers/explanations."""
+    answers = {a.exam_question_id: a for a in attempt.answers.select_related('submission')}
+    eqs = {eq.id: eq for eq in _loaded_questions(attempt.exam)}
+    order = [i for i in attempt.question_order if i in eqs] or list(eqs)
+    items = []
+    for number, eq_id in enumerate(order, start=1):
+        eq, ans = eqs[eq_id], answers.get(eq_id)
+        item = {'number': number, 'type': 'mcq' if eq.mcq_id else 'coding', 'marks': eq.marks,
+                'awarded_marks': ans.awarded_marks if ans else Decimal('0'),
+                'answered': bool(ans and ans.answered), 'is_correct': ans.is_correct if ans else None}
+        if eq.mcq_id:
+            item['statement'] = eq.mcq.statement
+            item['code_snippet'] = eq.mcq.code_snippet
+            item['selected_options'] = ans.selected_options if ans else []
+            item['options'] = [{'id': o.id, 'text': o.text, **({'is_correct': o.is_correct} if reveal else {})}
+                               for o in eq.mcq.options.all()]
+            if reveal:
+                item['explanation'] = eq.mcq.explanation
+        else:
+            item['title'] = eq.coding.title
+            item['problem_id'] = eq.coding_id
+            item['code'] = ans.code if ans else ''
+            sub = ans.submission if ans else None
+            item['submission'] = ({'id': sub.id, 'status': sub.status, 'passed_count': sub.passed_count,
+                                   'total_count': sub.total_count} if sub else None)
+        items.append(item)
+    return items
+
+
+class FacultyAttemptDetailView(APIView):
+    permission_classes = [IsFaculty]
+
+    def get(self, request, pk):
+        a = get_object_or_404(ExamAttempt.objects.select_related('exam', 'student'), pk=pk)
+        data = attempt_row(a)
+        data['exam'] = {'id': a.exam_id, 'title': a.exam.title, 'passing_marks': a.exam.passing_marks}
+        data['student'] = {'id': a.student_id, 'full_name': a.student.full_name, 'usn': a.student.roll_number}
+        data['questions'] = attempt_review(a, reveal=True)
+        data['violations'] = [{'kind': v.kind, 'label': v.get_kind_display(), 'counted': v.counted,
+                               'ip_address': v.ip_address, 'created_at': v.created_at} for v in a.violations.all()]
+        data['max_violations'] = a.exam.max_violations
+        return Response(data)
+
+    def patch(self, request, pk):
+        """Faculty decision: book this attempt for malpractice, or clear the booking."""
+        a = get_object_or_404(ExamAttempt.objects.select_related('exam', 'student'), pk=pk)
+        a.malpractice = bool(request.data.get('malpractice'))
+        a.malpractice_note = str(request.data.get('note', ''))[:255] if a.malpractice else ''
+        a.save(update_fields=['malpractice', 'malpractice_note'])
+        services.rescore(a)          # booked -> zero marks; cleared -> earned marks restored
+        audit(request, 'exam.malpractice_book' if a.malpractice else 'exam.malpractice_clear', a.exam,
+              summary=f'{a.student.full_name} - attempt {a.id}', note=a.malpractice_note)
+        return Response(attempt_row(a))
+
+    def post(self, request, pk):
+        """Re-run evaluation of coding answers (e.g. after the runner was unavailable)."""
+        a = get_object_or_404(ExamAttempt.objects.select_related('exam', 'student'), pk=pk)
+        if a.status == 'in_progress':
+            raise ValidationError({'detail': 'This attempt is still in progress.'})
+        complete = services.evaluate_coding(a)
+        audit(request, 'exam.reevaluate', a.exam, summary=f'Re-evaluated attempt {a.id}')
+        return Response({'evaluated': complete, 'score': a.score})
+
+
+# =========================== Student ====================================================
+def _own_attempt(request, pk):
+    return get_object_or_404(ExamAttempt.objects.select_related('exam'), pk=pk, student=request.user)
+
+
+def _guard(fn):
+    def wrapper(self, request, *args, **kwargs):
+        try:
+            return fn(self, request, *args, **kwargs)
+        except services.ExamError as exc:
+            return Response({'detail': str(exc)}, status=exc.status)
+    return wrapper
+
+
+def student_result(a):
+    """Score summary a student may always see for their own closed attempt."""
+    return {'attempt_id': a.id, 'attempt_no': a.attempt_no, 'status': a.status, 'score': a.score,
+            'total_marks': a.total_marks, 'passed': a.passed, 'evaluated': a.evaluated_at is not None,
+            'submitted_at': a.submitted_at, 'started_at': a.started_at, 'malpractice': a.malpractice,
+            'exam': {'id': a.exam_id, 'title': a.exam.title, 'passing_marks': a.exam.passing_marks,
+                     'allow_review': a.exam.allow_review}}
+
+
+class StudentExamsView(APIView):
+    permission_classes = [IsStudent]
+
+    def get(self, request):
+        services.close_expired(ExamAttempt.objects.filter(student=request.user))
+        mine = {}
+        for a in ExamAttempt.objects.filter(student=request.user).select_related('exam'):
+            mine.setdefault(a.exam_id, []).append(a)
+        rows = []
+        for exam in Exam.visible_to(request.user).prefetch_related('exam_questions').order_by('start_at'):
+            attempts = mine.get(exam.id, [])
+            current = next((a for a in attempts if a.status == 'in_progress'), None)
+            row = exam_brief(exam)
+            row.update(attempts_used=len(attempts), in_progress_attempt=current.id if current else None,
+                       can_start=row['phase'] == 'active' and (current is not None or len(attempts) < exam.max_attempts),
+                       results=[student_result(a) for a in attempts if a.status != 'in_progress'])
+            rows.append(row)
+        return Response(rows)
+
+
+class StudentExamStartView(APIView):
+    permission_classes = [IsStudent]
+
+    @_guard
+    def post(self, request, pk):
+        exam = get_object_or_404(Exam.visible_to(request.user), pk=pk)
+        attempt = services.start_attempt(exam, request.user)
+        return Response({'attempt_id': attempt.id}, status=201)
+
+
+class StudentAttemptView(APIView):
+    """Everything the exam screen needs. Safe to call repeatedly to restore state after a disconnect."""
+    permission_classes = [IsStudent]
+
+    def get(self, request, pk):
+        attempt = _own_attempt(request, pk)
+        if attempt.status == 'in_progress' and attempt.expired:
+            attempt = services.finalize(attempt, auto=True)
+        if attempt.status != 'in_progress':
+            return Response({'status': attempt.status, 'result': student_result(attempt)})
+        exam = attempt.exam
+        eqs = {eq.id: eq for eq in _loaded_questions(exam)}
+        order = [i for i in attempt.question_order if i in eqs]
+        answers = {a.exam_question_id: a for a in attempt.answers.all()}
+        questions = []
+        for eq_id in order:
+            q = student_question(eqs[eq_id])
+            ans = answers.get(eq_id)
+            q['answer'] = {'selected_options': ans.selected_options if ans else [],
+                           'code': ans.code if ans else '',
+                           'marked_for_review': ans.marked_for_review if ans else False}
+            questions.append(q)
+        return Response({
+            'status': 'in_progress', 'attempt_id': attempt.id,
+            'exam': {'id': exam.id, 'title': exam.title, 'instructions': exam.instructions,
+                     'negative_marks': exam.negative_marks, 'total_marks': attempt.total_marks,
+                     'require_fullscreen': exam.require_fullscreen, 'max_violations': exam.max_violations},
+            'violations': attempt.tab_switch_count,
+            'server_now': timezone.now(), 'deadline_at': attempt.deadline_at, 'started_at': attempt.started_at,
+            'questions': questions})
+
+
+class StudentAnswerView(APIView):
+    """Autosave one answer. Rejected by the server once the deadline has passed."""
+    permission_classes = [IsStudent]
+
+    @_guard
+    def put(self, request, pk, eq_id):
+        attempt = _own_attempt(request, pk)
+        eq = get_object_or_404(ExamQuestion.objects.select_related('mcq', 'coding'), pk=eq_id, exam=attempt.exam)
+        ans = services.save_answer(attempt, eq, request.data)
+        return Response({'saved_at': ans.saved_at, 'server_now': timezone.now(), 'deadline_at': attempt.deadline_at})
+
+
+class StudentAttemptRunView(APIView):
+    """Run exam code against custom input or the public sample cases only."""
+    permission_classes = [IsStudent]
+    throttle_classes = [IPThrottle]
+    throttle_scope = 'run'
+
+    def post(self, request, pk):
+        attempt = _own_attempt(request, pk)
+        if not attempt.accepts_answers:
+            return Response({'detail': 'Time is up. This attempt no longer accepts answers.'}, status=409)
+        eq = get_object_or_404(_loaded_questions(attempt.exam), pk=request.data.get('exam_question'), coding__isnull=False)
+        code = read_code(request)
+        try:
+            if request.data.get('custom_input') is not None:
+                out = raw_run(code, str(request.data['custom_input'])[:100_000], eq.coding.time_limit_seconds,
+                              eq.coding.memory_limit_mb, judge.driver_for(eq.coding))
+                out['mode'] = 'custom'
+                return Response(out)
+            payload = judge.public_payload(judge.judge_question(eq.coding, code, include_hidden=False))
+        except judge.RunnerUnavailable as exc:
+            return runner_down(exc)
+        payload['mode'] = 'samples'
+        return Response(payload)
+
+
+class StudentAttemptSubmitView(APIView):
+    permission_classes = [IsStudent]
+
+    def post(self, request, pk):
+        attempt = _own_attempt(request, pk)
+        attempt = services.finalize(attempt, auto=attempt.expired)
+        return Response({'status': attempt.status, 'result': student_result(attempt)})
+
+
+class StudentAttemptEventView(APIView):
+    """
+    Proctoring signal from the examination screen. The server keeps the malpractice log and
+    decides when the limit is reached; the browser cannot lower the count.
+    """
+    permission_classes = [IsStudent]
+
+    def post(self, request, pk):
+        from accounts.utils import client_ip
+        from .models import ExamViolation
+        attempt = _own_attempt(request, pk)
+        kind = str(request.data.get('type', 'tab_switch'))
+        if kind not in dict(ExamViolation.KINDS):
+            kind = 'tab_switch'
+        count, limit, terminated = services.record_violation(attempt, kind, client_ip(request))
+        return Response({'violations': count, 'limit': limit, 'terminated': terminated})
+
+
+class StudentResultsView(APIView):
+    permission_classes = [IsStudent]
+
+    def get(self, request):
+        services.close_expired(ExamAttempt.objects.filter(student=request.user))
+        qs = (ExamAttempt.objects.filter(student=request.user).exclude(status='in_progress')
+              .select_related('exam').order_by('-submitted_at'))
+        return Response([student_result(a) for a in qs])
+
+
+class StudentResultDetailView(APIView):
+    permission_classes = [IsStudent]
+
+    def get(self, request, pk):
+        attempt = _own_attempt(request, pk)
+        if attempt.status == 'in_progress':
+            return Response({'detail': 'This attempt is still in progress.'}, status=409)
+        services.ensure_evaluated(attempt) if attempt.submitted_at < timezone.now() - timedelta(minutes=2) else None
+        data = student_result(attempt)
+        data.update(mcq_correct=attempt.mcq_correct, mcq_wrong=attempt.mcq_wrong)
+        # Correct answers, explanations and per-question marks only once faculty permit review.
+        data['review_available'] = attempt.exam.allow_review
+        items = attempt_review(attempt, reveal=attempt.exam.allow_review)
+        if not attempt.exam.allow_review:
+            # Before review is released: which questions were answered, plus coding verdicts. Nothing else.
+            items = [{'number': i['number'], 'type': i['type'], 'marks': i['marks'], 'answered': i['answered'],
+                      **({'title': i['title'], 'submission': i['submission']} if i['type'] == 'coding' else {})}
+                     for i in items]
+        data['questions'] = items
+        return Response(data)

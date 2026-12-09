@@ -1,0 +1,434 @@
+"""End-to-end API tests: authentication, RBAC, confidentiality, judging and exam rules."""
+import json
+from datetime import timedelta
+from decimal import Decimal
+from unittest import mock
+
+from django.core import mail
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from accounts.models import Department, User, PasswordResetToken
+from exams import services
+from exams.models import Exam, ExamQuestion, ExamAttempt
+from learning.models import Topic, Lesson
+from questions.models import Question, TestCase as Case, CodeTemplate, MCQQuestion, MCQOption
+from submissions import judge
+from submissions.models import Submission
+
+PW = 'Str0ng#Passw0rd'
+
+
+def fake_runner(outputs=None, compile_ok=True):
+    """Stand-in for the isolated runner: echoes canned stdout per stdin."""
+    def run(source, stdins, *a, **k):
+        if not compile_ok:
+            return {'compile': {'ok': False, 'output': 'Main.java:1: error'}, 'runs': []}
+        return {'compile': {'ok': True, 'output': ''}, 'runs': [
+            {'stdout': (outputs or {}).get(s, ''), 'stderr': '', 'exit_code': 0, 'time_ms': 40, 'memory_kb': 30000,
+             'timed_out': False, 'oom': False, 'output_truncated': False} for s in stdins]}
+    return mock.patch('submissions.judge.execute', side_effect=run)
+
+
+class Base(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.dept = Department.objects.create(name='Computer Science', code='CSE')
+        self.faculty = self.make('fac@x.edu', 'faculty')
+        self.student = self.make('stu@x.edu', 'student', roll_number='USN1', semester=3, section='A')
+        self.other = self.make('other@x.edu', 'student', roll_number='USN2', semester=3, section='A')
+        self.topic = Topic.objects.create(title='Loops', is_published=True, order=1)
+        self.problem = Question.objects.create(title='Sum', description='add', sample_input='1 2', sample_output='3',
+                                               created_by=self.faculty, topic=self.topic)
+        Case.objects.create(question=self.problem, input_data='2 2', expected_output='4', is_hidden=False)
+        Case.objects.create(question=self.problem, input_data='SECRET-IN', expected_output='SECRET-OUT', is_hidden=True)
+        CodeTemplate.objects.create(question=self.problem, starter_code='// start', driver_code='DRIVER {{USER_CODE}}')
+        self.mcq = MCQQuestion.objects.create(statement='2+2?', explanation='SECRET-EXPLANATION', marks=2, topic=self.topic)
+        self.right = MCQOption.objects.create(question=self.mcq, text='4', is_correct=True)
+        self.wrong = MCQOption.objects.create(question=self.mcq, text='5')
+
+    def make(self, email, role, **kw):
+        u = User(username=email, email=email, full_name=email.split('@')[0], role=role, dept=self.dept, **kw)
+        u.set_password(PW)
+        u.save()
+        return u
+
+    def client_for(self, user=None):
+        c = APIClient()
+        if user:
+            c.force_login(user)
+        return c
+
+    def exam(self, **kw):
+        now = timezone.now()
+        defaults = dict(title='IA1', start_at=now - timedelta(minutes=5), end_at=now + timedelta(hours=2),
+                        duration_minutes=30, status='published', passing_marks=2, negative_marks=Decimal('0.5'))
+        defaults.update(kw)
+        exam = Exam.objects.create(**defaults)
+        self.eq_mcq = ExamQuestion.objects.create(exam=exam, mcq=self.mcq, marks=2, order=0)
+        self.eq_code = ExamQuestion.objects.create(exam=exam, coding=self.problem, marks=10, order=1)
+        return exam
+
+
+class AuthTests(Base):
+    def test_passwords_are_argon2_hashed(self):
+        self.assertTrue(self.student.password.startswith('argon2'))
+        self.assertNotIn(PW, self.student.password)
+
+    def test_login_requires_csrf_token(self):
+        c = APIClient(enforce_csrf_checks=True)
+        r = c.post('/api/auth/login/', {'usn': 'USN1', 'password': PW, 'portal': 'student'}, format='json')
+        self.assertEqual(r.status_code, 403)
+
+    def test_login_logout_and_portal_separation(self):
+        c = APIClient()
+        bad = c.post('/api/auth/login/', {'usn': 'USN1', 'password': 'nope', 'portal': 'student'}, format='json')
+        self.assertEqual(bad.status_code, 401)
+        wrong_portal = c.post('/api/auth/login/', {'email': 'stu@x.edu', 'password': PW, 'portal': 'faculty'}, format='json')
+        self.assertEqual(wrong_portal.status_code, 401)        # a student account cannot enter the faculty portal
+        by_email = c.post('/api/auth/login/', {'email': 'stu@x.edu', 'password': PW, 'portal': 'student'}, format='json')
+        self.assertEqual(by_email.status_code, 401)             # students sign in with their USN, not email
+        ok = c.post('/api/auth/login/', {'usn': 'usn1', 'password': PW, 'portal': 'student'}, format='json')
+        self.assertEqual(ok.status_code, 200)
+        self.assertNotIn('password', json.dumps(ok.json()))
+        self.assertTrue(c.cookies['javaarena_session']['httponly'])
+        self.assertEqual(c.get('/api/auth/me/').json()['role'], 'student')
+        c.post('/api/auth/logout/')
+        self.assertEqual(c.get('/api/auth/me/').status_code, 403)
+
+    def test_deactivated_account_cannot_sign_in(self):
+        self.student.is_active = False
+        self.student.save()
+        r = APIClient().post('/api/auth/login/', {'usn': 'USN1', 'password': PW, 'portal': 'student'}, format='json')
+        self.assertEqual(r.status_code, 403)
+
+    @override_settings(REST_FRAMEWORK={'DEFAULT_AUTHENTICATION_CLASSES': ('rest_framework.authentication.SessionAuthentication',),
+                                       'DEFAULT_THROTTLE_RATES': {'login': '3/min'}})
+    def test_login_is_rate_limited(self):
+        from accounts.utils import LoginThrottle
+        with mock.patch.object(LoginThrottle, 'THROTTLE_RATES', {'login': '3/min'}):
+            c = APIClient()
+            codes = [c.post('/api/auth/login/', {'usn': 'USN1', 'password': 'x', 'portal': 'student'},
+                            format='json').status_code for _ in range(5)]
+        self.assertEqual(codes[-1], 429)
+
+    def test_registration_validates_and_never_grants_faculty(self):
+        c = APIClient()
+        payload = {'full_name': 'New Student', 'usn': 'usn9', 'email': 'new@x.edu', 'department': self.dept.id,
+                   'semester': 3, 'section': 'a', 'password': PW, 'role': 'faculty', 'is_active': False}
+        r = c.post('/api/auth/register/', payload, format='json')
+        self.assertEqual(r.status_code, 201, r.content)
+        user = User.objects.get(email='new@x.edu')
+        self.assertEqual((user.role, user.is_active, user.roll_number, user.section), ('student', True, 'USN9', 'A'))
+        dup = c.post('/api/auth/register/', payload, format='json')
+        self.assertEqual(dup.status_code, 400)
+        weak = c.post('/api/auth/register/', {**payload, 'email': 'w@x.edu', 'usn': 'U10', 'password': '12345678'}, format='json')
+        self.assertEqual(weak.status_code, 400)
+
+    def test_password_reset_token_is_single_use_and_hashed(self):
+        c = APIClient()
+        self.assertEqual(c.post('/api/auth/password/forgot/', {'email': 'nobody@x.edu'}, format='json').status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+        c.post('/api/auth/password/forgot/', {'email': 'stu@x.edu'}, format='json')
+        raw = mail.outbox[0].body.split('token=')[1].split()[0]
+        self.assertFalse(PasswordResetToken.objects.filter(token_hash=raw).exists())   # only the digest is stored
+        ok = c.post('/api/auth/password/reset/', {'token': raw, 'password': 'An0ther#Secret'}, format='json')
+        self.assertEqual(ok.status_code, 200)
+        again = c.post('/api/auth/password/reset/', {'token': raw, 'password': 'Third#Secret1'}, format='json')
+        self.assertEqual(again.status_code, 400)
+        self.student.refresh_from_db()
+        self.assertTrue(self.student.check_password('An0ther#Secret'))
+
+    def test_faculty_join_by_invitation_only(self):
+        admin = self.make('admin@x.edu', 'admin')
+        self.assertEqual(self.client_for(self.faculty).post('/api/auth/team/invites/', {'email': 'n@x.edu'}, format='json').status_code, 403)
+        r = self.client_for(admin).post('/api/auth/team/invites/', {'email': 'n@x.edu', 'full_name': 'New Fac'}, format='json')
+        self.assertEqual(r.status_code, 201)
+        token = r.json()['invite_link'].split('token=')[1]
+        c = APIClient()
+        self.assertEqual(c.post('/api/auth/invite/', {'token': 'bogus', 'password': PW}, format='json').status_code, 400)
+        self.assertEqual(c.post('/api/auth/invite/', {'token': token, 'password': PW}, format='json').status_code, 201)
+        self.assertEqual(User.objects.get(email='n@x.edu').role, 'faculty')
+        self.assertEqual(c.post('/api/auth/invite/', {'token': token, 'password': PW}, format='json').status_code, 400)
+
+
+class RBACTests(Base):
+    FACULTY_GETS = [
+        '/api/auth/students/', '/api/auth/audit/', '/api/learning/faculty/topics/', '/api/questions/faculty/coding/',
+        '/api/questions/faculty/mcq/', '/api/exams/faculty/', '/api/submissions/faculty/',
+        '/api/submissions/faculty/leaderboard/', '/api/analytics/faculty/dashboard/', '/api/analytics/faculty/overview/',
+    ]
+
+    def test_student_and_anonymous_are_blocked_from_every_faculty_endpoint(self):
+        exam = self.exam()
+        urls = self.FACULTY_GETS + [
+            f'/api/questions/faculty/coding/{self.problem.id}/', f'/api/questions/faculty/mcq/{self.mcq.id}/',
+            f'/api/exams/faculty/{exam.id}/', f'/api/exams/faculty/{exam.id}/results/',
+            f'/api/exams/faculty/{exam.id}/preview/', f'/api/analytics/faculty/students/{self.other.id}/']
+        student, anon, faculty = self.client_for(self.student), APIClient(), self.client_for(self.faculty)
+        for url in urls:
+            self.assertEqual(student.get(url).status_code, 403, url)
+            self.assertEqual(anon.get(url).status_code, 403, url)
+            self.assertEqual(faculty.get(url).status_code, 200, url)
+
+    def test_student_cannot_mutate_faculty_resources(self):
+        exam = self.exam()
+        c = self.client_for(self.student)
+        attempts = [
+            c.patch(f'/api/questions/faculty/coding/{self.problem.id}/', {'marks': 999}, format='json'),
+            c.delete(f'/api/questions/faculty/mcq/{self.mcq.id}/'),
+            c.patch(f'/api/exams/faculty/{exam.id}/', {'passing_marks': 0, 'allow_review': True}, format='json'),
+            c.post('/api/learning/faculty/topics/', {'title': 'x'}, format='json'),
+            c.patch(f'/api/auth/students/{self.student.id}/', {'semester': 8}, format='json'),
+            c.post('/api/submissions/faculty/test-run/', {'code': 'x', 'test_cases': []}, format='json'),
+        ]
+        self.assertTrue(all(r.status_code == 403 for r in attempts), [r.status_code for r in attempts])
+        self.problem.refresh_from_db()
+        self.assertEqual(self.problem.marks, 10)
+
+    def test_role_cannot_be_escalated_through_profile_update(self):
+        c = self.client_for(self.student)
+        c.patch('/api/auth/me/', {'full_name': 'Hacker', 'role': 'faculty', 'is_staff': True, 'is_superuser': True}, format='json')
+        self.student.refresh_from_db()
+        self.assertEqual((self.student.role, self.student.is_staff, self.student.is_superuser), ('student', False, False))
+
+    def test_faculty_actions_are_audited(self):
+        c = self.client_for(self.faculty)
+        c.post('/api/learning/faculty/topics/', {'title': 'Arrays'}, format='json')
+        c.patch(f'/api/auth/students/{self.student.id}/', {'is_active': False}, format='json')
+        actions = [a['action'] for a in c.get('/api/auth/audit/').json()]
+        self.assertIn('topic.create', actions)
+        self.assertIn('student.deactivate', actions)
+
+
+class LearningTests(Base):
+    def test_students_only_see_published_content_and_progress_persists(self):
+        Lesson.objects.create(topic=self.topic, title='Visible', content='<p>hi</p>', is_published=True)
+        Lesson.objects.create(topic=self.topic, title='Draft lesson', content='<p>draft</p>')
+        draft = Topic.objects.create(title='Draft topic', order=2)
+        c = self.client_for(self.student)
+        syllabus = c.get('/api/learning/syllabus/').json()
+        self.assertEqual([t['title'] for t in syllabus['topics']], ['Loops'])
+        self.assertEqual(c.get(f'/api/learning/topics/{draft.id}/').status_code, 404)
+        topic = c.get(f'/api/learning/topics/{self.topic.id}/').json()
+        self.assertEqual([l['title'] for l in topic['lessons']], ['Visible'])
+        self.assertEqual(topic['status'], 'in_progress')
+        c.post(f'/api/learning/topics/{self.topic.id}/progress/', {'completed': True}, format='json')
+        after = c.get('/api/learning/syllabus/').json()
+        self.assertEqual((after['completed'], after['percent']), (1, 100))
+
+    def test_lesson_html_is_sanitised(self):
+        c = self.client_for(self.faculty)
+        r = c.post(f'/api/learning/faculty/topics/{self.topic.id}/lessons/', {
+            'title': 'XSS', 'content': '<p onclick="x()">ok</p><script>alert(1)</script><img src="javascript:alert(1)">'
+                                       '<pre><code class="language-java">int a;</code></pre>'}, format='json')
+        self.assertEqual(r.status_code, 201, r.content)
+        html = r.json()['content']
+        self.assertNotIn('<script', html)
+        self.assertNotIn('onclick', html)
+        self.assertNotIn('javascript:', html)
+        self.assertIn('language-java', html)
+
+
+class JudgeTests(Base):
+    def test_output_normalisation_rules(self):
+        self.assertTrue(judge.outputs_match('a  \r\nb\r\n\r\n', 'a\nb'))
+        self.assertFalse(judge.outputs_match(' a', 'a'))
+        self.assertFalse(judge.outputs_match('a b', 'a  b'))
+        self.assertFalse(judge.outputs_match('A', 'a'))
+
+    def test_student_problem_payload_hides_confidential_data(self):
+        body = json.dumps(self.client_for(self.student).get(f'/api/questions/problems/{self.problem.id}/').json())
+        for secret in ('SECRET-IN', 'SECRET-OUT', 'DRIVER', 'driver_code'):
+            self.assertNotIn(secret, body)
+        self.assertIn('// start', body)
+
+    def test_run_uses_only_public_cases_and_submit_uses_all(self):
+        c = self.client_for(self.student)
+        outputs = {'1 2': '3', '2 2': '4\n', 'SECRET-IN': 'wrong'}
+        with fake_runner(outputs) as runner:
+            run = c.post('/api/submissions/run/', {'question': self.problem.id, 'code': 'class Main{}'}, format='json')
+            self.assertEqual(runner.call_args[0][1], ['1 2', '2 2'])          # hidden input never sent on RUN
+            self.assertIn('DRIVER class Main{}', runner.call_args[0][0])       # spliced into the hidden driver
+        self.assertEqual((run.json()['status'], run.json()['total_count']), ('Accepted', 2))
+        self.assertEqual(Submission.objects.count(), 0)
+
+        with fake_runner(outputs):
+            sub = c.post('/api/submissions/submit/', {'question': self.problem.id, 'code': 'class Main{}'}, format='json')
+        data = sub.json()
+        self.assertEqual((data['status'], data['passed_count'], data['total_count']), ('Wrong Answer', 2, 3))
+        hidden = [x for x in data['cases'] if x['is_hidden']][0]
+        self.assertEqual(set(hidden), {'index', 'verdict', 'is_hidden', 'time_ms', 'memory_kb'})
+        self.assertNotIn('SECRET', json.dumps(data))
+        detail = c.get(f"/api/submissions/{data['id']}/")
+        self.assertNotIn('SECRET', json.dumps(detail.json()))
+        self.assertEqual(self.client_for(self.other).get(f"/api/submissions/{data['id']}/").status_code, 404)
+        self.assertIn('SECRET-OUT', json.dumps(self.client_for(self.faculty).get(f"/api/submissions/{data['id']}/").json()))
+
+    def test_verdict_mapping(self):
+        base = {'stdout': '', 'stderr': '', 'exit_code': 0, 'time_ms': 1, 'memory_kb': 1, 'timed_out': False,
+                'oom': False, 'output_truncated': False}
+        self.assertEqual(judge.run_verdict({**base, 'timed_out': True, 'exit_code': 124}), 'Time Limit Exceeded')
+        self.assertEqual(judge.run_verdict({**base, 'oom': True, 'exit_code': 1}), 'Memory Limit Exceeded')
+        self.assertEqual(judge.run_verdict({**base, 'exit_code': 1}), 'Runtime Error')
+        self.assertIsNone(judge.run_verdict(base))
+        with fake_runner(compile_ok=False):
+            r = self.client_for(self.student).post('/api/submissions/submit/', {'question': self.problem.id, 'code': 'x'}, format='json')
+        self.assertEqual(r.json()['status'], 'Compilation Error')
+
+    @override_settings(RUNNER_MODE='docker')
+    def test_runner_outage_is_reported_not_faked(self):
+        with mock.patch('submissions.judge.requests.post', side_effect=judge.requests.ConnectionError):
+            r = self.client_for(self.student).post('/api/submissions/run/', {'question': self.problem.id, 'code': 'x'}, format='json')
+        self.assertEqual(r.status_code, 503)
+
+
+class ExamTests(Base):
+    def test_exam_payload_hides_answers_and_flow_is_scored_server_side(self):
+        exam = self.exam()
+        c = self.client_for(self.student)
+        listing = c.get('/api/exams/').json()
+        self.assertTrue(listing[0]['can_start'])
+        attempt_id = c.post(f'/api/exams/{exam.id}/start/').json()['attempt_id']
+        self.assertEqual(c.post(f'/api/exams/{exam.id}/start/').json()['attempt_id'], attempt_id)   # resumes, no 2nd attempt
+        state = c.get(f'/api/exams/attempts/{attempt_id}/').json()
+        body = json.dumps(state)
+        for secret in ('is_correct', 'SECRET-EXPLANATION', 'SECRET-IN', 'SECRET-OUT', 'DRIVER'):
+            self.assertNotIn(secret, body)
+        self.assertEqual(self.client_for(self.other).get(f'/api/exams/attempts/{attempt_id}/').status_code, 404)
+
+        save = c.put(f'/api/exams/attempts/{attempt_id}/answers/{self.eq_mcq.id}/',
+                     {'selected_options': [self.wrong.id, 999999], 'awarded_marks': 100, 'is_correct': True}, format='json')
+        self.assertEqual(save.status_code, 200)
+        c.put(f'/api/exams/attempts/{attempt_id}/answers/{self.eq_code.id}/', {'code': 'class Main{}'}, format='json')
+        restored = c.get(f'/api/exams/attempts/{attempt_id}/').json()['questions']
+        self.assertEqual(restored[0]['answer']['selected_options'], [self.wrong.id])
+        self.assertEqual(restored[1]['answer']['code'], 'class Main{}')
+
+        done = c.post(f'/api/exams/attempts/{attempt_id}/submit/').json()
+        self.assertEqual(done['status'], 'submitted')
+        attempt = ExamAttempt.objects.get(pk=attempt_id)
+        with fake_runner({'1 2': '3', '2 2': '4', 'SECRET-IN': 'SECRET-OUT'}):
+            services.evaluate_coding(attempt)
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.score, Decimal('9.50'))      # 10 for code, -0.5 negative marking
+        self.assertEqual((attempt.mcq_correct, attempt.mcq_wrong, attempt.passed), (0, 1, True))
+
+        # Answers can no longer be changed, and a second attempt is refused.
+        late = c.put(f'/api/exams/attempts/{attempt_id}/answers/{self.eq_mcq.id}/', {'selected_options': [self.right.id]}, format='json')
+        self.assertEqual(late.status_code, 409)
+        self.assertEqual(c.post(f'/api/exams/{exam.id}/start/').status_code, 403)
+
+        result = c.get(f'/api/exams/results/{attempt_id}/').json()
+        self.assertFalse(result['review_available'])
+        self.assertNotIn('is_correct', json.dumps(result['questions']))
+        self.assertNotIn('SECRET-EXPLANATION', json.dumps(result))
+        exam.allow_review = True
+        exam.save()
+        reviewed = json.dumps(c.get(f'/api/exams/results/{attempt_id}/').json())
+        self.assertIn('SECRET-EXPLANATION', reviewed)
+        self.assertNotIn('SECRET-OUT', reviewed)              # hidden test data stays hidden even in review
+
+    def test_server_enforces_the_deadline(self):
+        exam = self.exam()
+        c = self.client_for(self.student)
+        attempt_id = c.post(f'/api/exams/{exam.id}/start/').json()['attempt_id']
+        c.put(f'/api/exams/attempts/{attempt_id}/answers/{self.eq_mcq.id}/', {'selected_options': [self.right.id]}, format='json')
+        ExamAttempt.objects.filter(pk=attempt_id).update(deadline_at=timezone.now() - timedelta(minutes=2))
+        late = c.put(f'/api/exams/attempts/{attempt_id}/answers/{self.eq_mcq.id}/', {'selected_options': [self.wrong.id]}, format='json')
+        self.assertEqual(late.status_code, 409)
+        state = c.get(f'/api/exams/attempts/{attempt_id}/').json()
+        self.assertEqual(state['status'], 'auto_submitted')
+        attempt = ExamAttempt.objects.get(pk=attempt_id)
+        self.assertEqual(attempt.score, Decimal('2.00'))      # the answer saved before the deadline counts
+        self.assertLessEqual(attempt.submitted_at, attempt.deadline_at)
+
+    def test_violations_are_logged_and_limit_books_malpractice(self):
+        exam = self.exam(max_violations=2)
+        c = self.client_for(self.student)
+        attempt_id = c.post(f'/api/exams/{exam.id}/start/').json()['attempt_id']
+        state = c.get(f'/api/exams/attempts/{attempt_id}/').json()
+        self.assertEqual((state['exam']['require_fullscreen'], state['exam']['max_violations'], state['violations']), (True, 2, 0))
+        c.put(f'/api/exams/attempts/{attempt_id}/answers/{self.eq_mcq.id}/', {'selected_options': [self.right.id]}, format='json')
+        minor = c.post(f'/api/exams/attempts/{attempt_id}/event/', {'type': 'copy_paste'}, format='json').json()
+        self.assertEqual((minor['violations'], minor['terminated']), (0, False))            # logged, not counted
+        first = c.post(f'/api/exams/attempts/{attempt_id}/event/', {'type': 'fullscreen_exit'}, format='json').json()
+        burst = c.post(f'/api/exams/attempts/{attempt_id}/event/', {'type': 'window_blur'}, format='json').json()
+        self.assertEqual((first['violations'], burst['violations'], burst['terminated']), (1, 1, False))  # burst collapsed
+        from exams.models import ExamViolation
+        ExamViolation.objects.update(created_at=timezone.now() - timedelta(seconds=30))
+        second = c.post(f'/api/exams/attempts/{attempt_id}/event/', {'type': 'tab_switch'}, format='json').json()
+        self.assertEqual((second['violations'], second['terminated']), (2, True))
+        attempt = ExamAttempt.objects.get(pk=attempt_id)
+        self.assertEqual((attempt.status, attempt.malpractice, attempt.score, attempt.passed), ('auto_submitted', True, Decimal('0.00'), False))
+        late = c.put(f'/api/exams/attempts/{attempt_id}/answers/{self.eq_mcq.id}/', {'selected_options': [self.wrong.id]}, format='json')
+        self.assertEqual(late.status_code, 409)
+        mine = c.get(f'/api/exams/results/{attempt_id}/').json()
+        self.assertEqual((mine['malpractice'], mine['passed'], Decimal(mine['score'])), (True, False, Decimal('0')))
+        # The other student cannot report against (or read) this attempt.
+        self.assertEqual(self.client_for(self.other).post(f'/api/exams/attempts/{attempt_id}/event/', {}, format='json').status_code, 404)
+        f = self.client_for(self.faculty)
+        detail = f.get(f'/api/exams/faculty/attempts/{attempt_id}/').json()
+        self.assertEqual([v['kind'] for v in detail['violations']], ['copy_paste', 'fullscreen_exit', 'tab_switch'])
+        self.assertTrue(f.get(f'/api/exams/faculty/{exam.id}/results/').json()['attempts'][0]['malpractice'])
+        cleared = f.patch(f'/api/exams/faculty/attempts/{attempt_id}/', {'malpractice': False}, format='json')
+        self.assertEqual((cleared.json()['malpractice'], Decimal(cleared.json()['score']), cleared.json()['passed']), (False, Decimal('2'), True))
+        booked = f.patch(f'/api/exams/faculty/attempts/{attempt_id}/', {'malpractice': True, 'note': 'phone'}, format='json').json()
+        self.assertEqual((booked['malpractice'], Decimal(booked['score']), booked['passed']), (True, Decimal('0'), False))
+        self.assertEqual(c.patch(f'/api/exams/faculty/attempts/{attempt_id}/', {'malpractice': False}, format='json').status_code, 403)
+
+    def test_student_has_one_active_session(self):
+        first, second = APIClient(), APIClient()
+        creds = {'usn': 'USN1', 'password': PW, 'portal': 'student'}
+        self.assertEqual(first.post('/api/auth/login/', creds, format='json').status_code, 200)
+        self.assertEqual(first.get('/api/auth/me/').status_code, 200)
+        self.assertEqual(second.post('/api/auth/login/', creds, format='json').status_code, 200)
+        self.assertEqual(first.get('/api/auth/me/').status_code, 403)     # the earlier device is signed out
+        self.assertEqual(second.get('/api/auth/me/').status_code, 200)
+
+    def test_exam_visibility_and_window(self):
+        other_section = self.exam(title='B only', section='B')
+        upcoming = self.exam(title='Later', start_at=timezone.now() + timedelta(days=1), end_at=timezone.now() + timedelta(days=2))
+        draft = self.exam(title='Draft', status='draft')
+        c = self.client_for(self.student)
+        titles = {e['title'] for e in c.get('/api/exams/').json()}
+        self.assertEqual(titles, {'Later'})
+        self.assertEqual(c.post(f'/api/exams/{other_section.id}/start/').status_code, 404)
+        self.assertEqual(c.post(f'/api/exams/{draft.id}/start/').status_code, 404)
+        self.assertEqual(c.post(f'/api/exams/{upcoming.id}/start/').status_code, 403)
+
+    def test_faculty_builds_publishes_and_reads_results(self):
+        c = self.client_for(self.faculty)
+        now = timezone.now()
+        r = c.post('/api/exams/faculty/', {
+            'title': 'Quiz', 'start_at': (now - timedelta(minutes=1)).isoformat(), 'end_at': (now + timedelta(hours=1)).isoformat(),
+            'duration_minutes': 20, 'passing_marks': 1, 'semester': 3,
+            'questions': [{'type': 'mcq', 'id': self.mcq.id, 'marks': 4}]}, format='json')
+        self.assertEqual(r.status_code, 201, r.content)
+        exam_id = r.json()['id']
+        self.assertEqual(Decimal(str(r.json()['total_marks'])), Decimal('4'))
+        self.assertEqual(self.client_for(self.student).get('/api/exams/').json(), [])       # draft is invisible
+        self.assertEqual(c.post(f'/api/exams/faculty/{exam_id}/publish/', {'publish': True}, format='json').status_code, 200)
+        s = self.client_for(self.student)
+        attempt_id = s.post(f'/api/exams/{exam_id}/start/').json()['attempt_id']
+        eq_id = s.get(f'/api/exams/attempts/{attempt_id}/').json()['questions'][0]['id']
+        s.put(f'/api/exams/attempts/{attempt_id}/answers/{eq_id}/', {'selected_options': [self.right.id]}, format='json')
+        s.post(f'/api/exams/attempts/{attempt_id}/submit/')
+        results = c.get(f'/api/exams/faculty/{exam_id}/results/').json()
+        self.assertEqual(results['summary']['students_attempted'], 1)
+        self.assertEqual(results['summary']['pass_percentage'], 100)
+        blocked = c.patch(f'/api/exams/faculty/{exam_id}/', {'questions': []}, format='json')
+        self.assertEqual(blocked.status_code, 400)
+        xlsx = c.get(f'/api/exams/faculty/{exam_id}/results/?export=xlsx')
+        self.assertEqual(xlsx.status_code, 200)
+        self.assertIn('spreadsheetml', xlsx['Content-Type'])
+
+    def test_dashboards_reflect_database_state(self):
+        Submission.objects.create(student=self.student, question=self.problem, code='x', status='Accepted', passed_count=3, total_count=3)
+        fac = self.client_for(self.faculty).get('/api/analytics/faculty/dashboard/').json()
+        self.assertEqual((fac['totals']['students'], fac['totals']['coding_questions'], fac['totals']['submissions']), (2, 1, 1))
+        stu = self.client_for(self.student).get('/api/analytics/student/dashboard/').json()
+        self.assertEqual((stu['solved'], stu['learning']['total']), (1, 1))
+        self.assertEqual(self.client_for(self.other).get('/api/analytics/student/dashboard/').json()['solved'], 0)

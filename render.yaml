@@ -1,0 +1,22 @@
+# Render blueprint: one free web service that serves the website, the API and runs Java.
+# The database is external (free Postgres from neon.tech): paste its connection string as DATABASE_URL.
+services:
+  - type: web
+    name: javaarena
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health/
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false          # e.g. postgresql://user:password@host/dbname?sslmode=require
+      - key: ADMIN_EMAIL
+        sync: false          # first administrator / faculty account (created on first start)
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: RUNNER_MODE
+        value: local
+      - key: DEBUG
+        value: "False"

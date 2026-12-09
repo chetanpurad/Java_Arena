@@ -1,0 +1,177 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import {
+  BarChart3, BookOpen, ClipboardList, Code2, FileText, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu as MenuIcon,
+  Monitor, Moon, Network, Settings, Sun, Terminal, Trophy, User as UserIcon, Users, UsersRound, History, Layers, type LucideIcon,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { useAuth } from '@/lib/auth';
+import { useTheme } from '@/lib/theme';
+import { cn } from '@/lib/utils';
+import { Avatar, IconButton, Menu, MenuItem } from './ui';
+
+interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; adminOnly?: boolean }
+interface NavGroup { title?: string; items: NavItem[] }
+
+const FACULTY_NAV: NavGroup[] = [
+  { items: [
+    { to: '/faculty', label: 'Dashboard', icon: LayoutDashboard, end: true },
+    { to: '/faculty/students', label: 'Students', icon: Users },
+  ] },
+  { title: 'Assess', items: [
+    { to: '/faculty/question-bank', label: 'Question Bank', icon: ListChecks },
+    { to: '/faculty/problems', label: 'Coding Problems', icon: Code2 },
+    { to: '/faculty/exams', label: 'Examinations', icon: ClipboardList },
+    { to: '/faculty/results', label: 'Results', icon: Trophy },
+  ] },
+  { title: 'Account', items: [
+    { to: '/faculty/team', label: 'Faculty Team', icon: UsersRound, adminOnly: true },
+    { to: '/faculty/profile', label: 'Profile', icon: UserIcon },
+    { to: '/faculty/settings', label: 'Settings', icon: Settings },
+  ] },
+];
+
+const STUDENT_NAV: NavGroup[] = [
+  { items: [{ to: '/student', label: 'Dashboard', icon: LayoutDashboard, end: true }] },
+  { title: 'Practice', items: [
+    { to: '/student/practice', label: 'Practice', icon: Terminal },
+    { to: '/student/challenges', label: 'Coding Challenges', icon: Code2 },
+  ] },
+  { title: 'Assess', items: [
+    { to: '/student/exams', label: 'Examinations', icon: ClipboardList },
+    { to: '/student/submissions', label: 'My Submissions', icon: History },
+    { to: '/student/results', label: 'My Results', icon: FileText },
+  ] },
+  { title: 'Account', items: [
+    { to: '/student/profile', label: 'Profile', icon: UserIcon },
+    { to: '/student/settings', label: 'Settings', icon: Settings },
+  ] },
+];
+
+export function Logo({ className }: { className?: string }) {
+  return (
+    <span className={cn('inline-flex items-center gap-2.5 font-semibold tracking-tight', className)}>
+      <span className="grid h-7 w-7 place-items-center rounded-lg bg-fg text-bg">
+        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M8 7l-5 5 5 5M16 7l5 5-5 5" /><path d="M13.5 5l-3 14" className="stroke-accent" />
+        </svg>
+      </span>
+      <span className="text-[0.95rem]">Java<span className="text-accent">Arena</span></span>
+    </span>
+  );
+}
+
+export function ThemeToggle() {
+  const { theme, setTheme } = useTheme();
+  const next = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light';
+  const Icon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
+  return <IconButton icon={Icon} label={`Theme: ${theme}. Switch to ${next}`} onClick={() => setTheme(next)} />;
+}
+
+function Sidebar({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () => void }) {
+  const { user } = useAuth();
+  return (
+    <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Main">
+      {groups.map((group, i) => (
+        <div key={i}>
+          {group.title && <div className="mb-1.5 px-2.5 text-2xs font-semibold uppercase tracking-wider text-faint">{group.title}</div>}
+          <ul className="space-y-0.5">
+            {group.items.filter((item) => !item.adminOnly || user?.role === 'admin').map((item) => (
+              <li key={item.to}>
+                <NavLink to={item.to} end={item.end} onClick={onNavigate}
+                  className={({ isActive }) => cn('group flex items-center gap-2.5 rounded-md px-2.5 py-[0.4rem] text-[0.8125rem] font-medium transition-colors',
+                    isActive ? 'bg-subtle text-fg' : 'text-dim hover:bg-subtle/70 hover:text-fg')}>
+                  {({ isActive }) => (<>
+                    <item.icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-accent' : 'text-faint group-hover:text-dim')} />
+                    {item.label}
+                  </>)}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+export function AppShell({ area }: { area: 'faculty' | 'student' }) {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [drawer, setDrawer] = useState(false);
+  const groups = area === 'faculty' ? FACULTY_NAV : STUDENT_NAV;
+  const base = `/${area}`;
+
+  useEffect(() => setDrawer(false), [location.pathname]);
+
+  const signOut = async () => {
+    await logout();
+    toast.success('Signed out');
+    navigate(area === 'faculty' ? '/faculty/login' : '/login', { replace: true });
+  };
+
+  const brand = (
+    <div className="flex h-14 shrink-0 items-center justify-between border-b px-4">
+      <Link to={base}><Logo /></Link>
+      <span className="rounded-full border bg-subtle px-2 py-0.5 text-2xs font-medium uppercase tracking-wider text-dim">{area}</span>
+    </div>
+  );
+
+  return (
+    <div className="flex h-screen overflow-hidden">
+      <aside className="hidden w-60 shrink-0 flex-col border-r bg-surface lg:flex">
+        {brand}
+        <Sidebar groups={groups} />
+      </aside>
+
+      {drawer && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div className="absolute inset-0 animate-fade-in bg-black/50" onClick={() => setDrawer(false)} />
+          <aside className="absolute inset-y-0 left-0 flex w-64 animate-slide-up flex-col border-r bg-surface shadow-pop">
+            {brand}
+            <Sidebar groups={groups} onNavigate={() => setDrawer(false)} />
+          </aside>
+        </div>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b bg-surface/80 px-4 backdrop-blur">
+          <div className="flex items-center gap-2">
+            <IconButton icon={MenuIcon} label="Open navigation" className="lg:hidden" onClick={() => setDrawer(true)} />
+            <Link to={base} className="lg:hidden"><Logo /></Link>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <ThemeToggle />
+            <Menu trigger={
+              <button type="button" className="flex items-center gap-2.5 rounded-md py-1 pl-1 pr-2 transition-colors hover:bg-subtle" aria-label="Account menu">
+                <Avatar name={user?.full_name} className="h-7 w-7" />
+                <span className="hidden text-left sm:block">
+                  <span className="block max-w-[10rem] truncate text-[0.8125rem] font-medium leading-4">{user?.full_name}</span>
+                  <span className="block text-2xs capitalize leading-4 text-faint">{user?.role}{user?.usn ? ` - ${user.usn}` : ''}</span>
+                </span>
+              </button>}>
+              {(close) => (<>
+                <div className="border-b px-2.5 pb-2 pt-1.5">
+                  <div className="truncate text-sm font-medium">{user?.full_name}</div>
+                  <div className="truncate text-xs text-faint">{user?.email}</div>
+                </div>
+                <div className="pt-1">
+                  <MenuItem icon={UserIcon} onClick={() => { close(); navigate(`${base}/profile`); }}>Profile</MenuItem>
+                  <MenuItem icon={Settings} onClick={() => { close(); navigate(`${base}/settings`); }}>Settings</MenuItem>
+                  <MenuItem icon={LogOut} danger onClick={() => { close(); signOut(); }}>Sign out</MenuItem>
+                </div>
+              </>)}
+            </Menu>
+          </div>
+        </header>
+        <main className="min-h-0 flex-1 overflow-y-auto"><Outlet /></main>
+      </div>
+    </div>
+  );
+}
+
+/** Standard padded page container. Full-bleed screens (code workspace, learn) skip it. */
+export function Page({ children, className, wide }: { children: ReactNode; className?: string; wide?: boolean }) {
+  return <div className={cn('mx-auto w-full animate-fade-in px-4 py-6 sm:px-6 lg:px-8', wide ? 'max-w-[90rem]' : 'max-w-6xl', className)}>{children}</div>;
+}

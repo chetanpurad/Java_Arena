@@ -1,83 +1,103 @@
 from django.conf import settings
 from django.db import models
 
+DIFFICULTY_CHOICES = (('Easy', 'Easy'), ('Medium', 'Medium'), ('Hard', 'Hard'))
+
 
 class Question(models.Model):
-    DIFFICULTY_CHOICES = (
-        ('Easy', 'Easy'),
-        ('Medium', 'Medium'),
-        ('Hard', 'Hard'),
-    )
+    """A Java coding problem (CodeArena's original `Question`, extended)."""
+    DIFFICULTY_CHOICES = DIFFICULTY_CHOICES
 
     title = models.CharField(max_length=200)
-    description = models.TextField()
-    difficulty = models.CharField(max_length=10, choices=DIFFICULTY_CHOICES, default='Easy')
+    description = models.TextField()                                  # problem statement
+    input_format = models.TextField(blank=True, default='')
+    output_format = models.TextField(blank=True, default='')
+    constraints = models.TextField(blank=True, default='')
     sample_input = models.TextField(blank=True, default='')
     sample_output = models.TextField(blank=True, default='')
+    sample_explanation = models.TextField(blank=True, default='')
+    difficulty = models.CharField(max_length=10, choices=DIFFICULTY_CHOICES, default='Easy', db_index=True)
+    marks = models.PositiveIntegerField(default=10)
+    topic = models.ForeignKey('learning.Topic', null=True, blank=True, on_delete=models.SET_NULL,
+                              related_name='coding_problems')
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='questions')
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
-    # Per-question execution timeout for each test case run (seconds).
+    # Per-test-case execution limits enforced by the isolated runner.
     time_limit_seconds = models.PositiveIntegerField(default=5)
-    # Minutes a student has to submit once they open the question. 0 = no limit.
-    duration_minutes = models.PositiveIntegerField(default=0)
-    # Faculty can disable a question to hide it from students without deleting it.
-    is_active = models.BooleanField(default=True)
+    memory_limit_mb = models.PositiveIntegerField(default=256)
+    # Published flag: only active problems appear in the student challenge library.
+    is_active = models.BooleanField(default=True, db_index=True)
+    # Practice-library visibility. Exam-only problems stay out of the library.
+    in_library = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['-created_at']
 
     def __str__(self):
         return self.title
-
-
-class QuestionAttempt(models.Model):
-    """Records when a student first opened a question, to enforce duration_minutes."""
-    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='question_attempts')
-    question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name='attempts')
-    started_at = models.DateTimeField(auto_now_add=True)
-    # Set True after a tab-switch/fullscreen-exit auto-submits the student's
-    # code. Once locked, the student cannot Run or Submit for this question again.
-    locked = models.BooleanField(default=False)
-
-    class Meta:
-        unique_together = ('student', 'question')
-
-    def __str__(self):
-        return f"{self.student.username} started {self.question.title} at {self.started_at}"
 
 
 class TestCase(models.Model):
     question = models.ForeignKey(Question, related_name='test_cases', on_delete=models.CASCADE)
     input_data = models.TextField(blank=True, default='')
     expected_output = models.TextField()
+    # Hidden cases (input AND expected output) are never serialised to students.
     is_hidden = models.BooleanField(default=False)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['order', 'id']
 
     def __str__(self):
-        return f"TestCase for {self.question.title}"
+        return f'TestCase for {self.question.title}'
 
 
 class CodeTemplate(models.Model):
     """
-    LeetCode-style templates: the student only writes the logic. They see and
-    edit `starter_code` (a function stub); on run/submit the backend splices
-    their code into the hidden `driver_code` (which reads stdin, calls the
-    function, and prints the answer) at the {{USER_CODE}} marker, then runs
-    the combined program against the test cases as usual.
-
-    Questions with no templates keep the classic behavior where students
-    write the whole program including input handling.
+    LeetCode-style templates: the student sees and edits `starter_code`; on
+    run/submit the backend splices it into the hidden `driver_code` at the
+    {{USER_CODE}} marker. Problems without a driver are full stdin/stdout programs.
+    Keyed by language so more languages can be enabled later; only Java is enabled.
     """
-    LANGUAGE_CHOICES = (
-        ('python', 'Python 3'),
-        ('c', 'C'),
-        ('java', 'Java'),
-    )
+    LANGUAGE_CHOICES = (('java', 'Java'),)
 
     question = models.ForeignKey(Question, related_name='code_templates', on_delete=models.CASCADE)
-    language = models.CharField(max_length=20, choices=LANGUAGE_CHOICES)
+    language = models.CharField(max_length=20, default='java')
     starter_code = models.TextField(blank=True, default='')
     driver_code = models.TextField(blank=True, default='')
 
     class Meta:
         unique_together = ('question', 'language')
 
+
+class MCQQuestion(models.Model):
+    statement = models.TextField()
+    code_snippet = models.TextField(blank=True, default='')           # optional Java snippet shown with the question
+    explanation = models.TextField(blank=True, default='')            # confidential until review is allowed
+    marks = models.PositiveIntegerField(default=1)
+    difficulty = models.CharField(max_length=10, choices=DIFFICULTY_CHOICES, default='Easy', db_index=True)
+    topic = models.ForeignKey('learning.Topic', null=True, blank=True, on_delete=models.SET_NULL,
+                              related_name='mcq_questions')
+    allow_multiple = models.BooleanField(default=False)               # multiple-answer question
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
     def __str__(self):
-        return f"{self.language} template for {self.question.title}"
+        return self.statement[:60]
+
+
+class MCQOption(models.Model):
+    question = models.ForeignKey(MCQQuestion, related_name='options', on_delete=models.CASCADE)
+    text = models.TextField()
+    is_correct = models.BooleanField(default=False)                   # confidential
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['order', 'id']

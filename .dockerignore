@@ -1,0 +1,15 @@
+.git
+.cache
+.tmp
+**/venv
+**/node_modules
+**/__pycache__
+**/*.sqlite3
+**/.env
+frontend/dist
+frontend/.npmrc
+backend/media
+backend/staticfiles
+docs
+scripts
+runner
