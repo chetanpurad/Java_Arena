@@ -248,13 +248,97 @@ def attempt_row(a):
             'started_at': a.started_at, 'submitted_at': a.submitted_at}
 
 
+def results_workbook(exam, rows, semester='', section=''):
+    """Excel result sheet: college / department / examination heading, then one row per attempt (USN first)."""
+    from django.conf import settings
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    columns = ['Sl. No.', 'USN', 'Name', 'Semester', 'Division', 'Marks Obtained', 'Maximum Marks', 'Result',
+               'MCQ Correct', 'MCQ Wrong', 'Violations', 'Malpractice', 'Attempt', 'Submitted At', 'Submission']
+    last = get_column_letter(len(columns))
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Results'
+    centre = Alignment(horizontal='center', vertical='center', wrap_text=True)
+
+    def heading(row, text, size, bold=True):
+        ws.merge_cells(f'A{row}:{last}{row}')
+        cell = ws.cell(row=row, column=1, value=text)
+        cell.font, cell.alignment = Font(size=size, bold=bold), centre
+        ws.row_dimensions[row].height = size + 10
+
+    semester_label = f'Semester {semester}' if semester else (f'Semester {exam.semester}' if exam.semester else 'All semesters')
+    division_label = f'Division {section}' if section else (f'Division {exam.section}' if exam.section else 'All divisions')
+    heading(1, settings.COLLEGE_NAME, 16)
+    heading(2, settings.DEPARTMENT_NAME, 13)
+    heading(3, f'Examination: {exam.title}', 13)
+    heading(4, f'{semester_label}    |    {division_label}    |    Maximum Marks: {float(exam.total_marks):g}    |    '
+               f'Passing Marks: {float(exam.passing_marks):g}', 11)
+    heading(5, f'Date: {timezone.localtime(exam.start_at).strftime("%d-%m-%Y")}    |    Duration: {exam.duration_minutes} minutes    |    '
+               f'Students: {len({r["student"]["id"] for r in rows})}', 11, bold=False)
+
+    header_row = 7
+    thin = Side(style='thin', color='999999')
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    for col, title in enumerate(columns, start=1):
+        cell = ws.cell(row=header_row, column=col, value=title)
+        cell.font, cell.alignment, cell.border = Font(bold=True), centre, border
+        cell.fill = PatternFill('solid', fgColor='E5E7EB')
+    ws.row_dimensions[header_row].height = 30
+
+    ordered = sorted(rows, key=lambda r: ((r['student']['usn'] or '').upper(), r['attempt_no']))
+    for n, r in enumerate(ordered, start=1):
+        s = r['student']
+        result = 'Malpractice' if r['malpractice'] else ('Evaluating' if not r['evaluated'] else ('Pass' if r['passed'] else 'Fail'))
+        values = [n, s['usn'] or '', s['full_name'], s['semester'], s['section'], float(r['score']), float(r['total_marks']), result,
+                  r['mcq_correct'], r['mcq_wrong'], r['tab_switch_count'], 'BOOKED' if r['malpractice'] else '', r['attempt_no'],
+                  timezone.localtime(r['submitted_at']).strftime('%d-%m-%Y %H:%M') if r['submitted_at'] else '',
+                  'Auto-submitted' if r['status'] == 'auto_submitted' else 'Submitted']
+        for col, value in enumerate(values, start=1):
+            cell = ws.cell(row=header_row + n, column=col, value=value)
+            cell.border = border
+            cell.alignment = Alignment(horizontal='left' if col in (2, 3) else 'center', vertical='center')
+            if col == 8:
+                cell.font = Font(bold=True, color={'Pass': '15803D', 'Fail': 'B91C1C', 'Malpractice': 'B91C1C'}.get(result, '000000'))
+    if not ordered:
+        ws.merge_cells(f'A{header_row + 1}:{last}{header_row + 1}')
+        ws.cell(row=header_row + 1, column=1, value='No attempts match this selection.').alignment = centre
+
+    for col, width in enumerate([8, 18, 30, 10, 10, 15, 15, 14, 12, 11, 11, 13, 9, 18, 16], start=1):
+        ws.column_dimensions[get_column_letter(col)].width = width
+    ws.freeze_panes = ws.cell(row=header_row + 1, column=1)
+    ws.print_title_rows = f'{header_row}:{header_row}'
+    ws.page_setup.orientation = 'landscape'
+    ws.page_setup.fitToWidth = 1
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.fitToHeight = 0
+
+    name = f'{exam.title}_{semester_label}_{division_label}'.replace(' ', '_')
+    name = ''.join(ch for ch in name if ch.isalnum() or ch in '_-')[:80] or f'exam_{exam.id}'
+    resp = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resp['Content-Disposition'] = f'attachment; filename="{name}_results.xlsx"'
+    wb.save(resp)
+    return resp
+
+
 class FacultyExamResultsView(APIView):
     permission_classes = [IsFaculty]
 
     def get(self, request, pk):
         exam = get_object_or_404(exam_qs(), pk=pk)
         services.close_expired(exam.attempts.all())
-        attempts = list(exam.attempts.exclude(status='in_progress').select_related('student').order_by('-score'))
+        # Optional filters: ?semester=3&section=A (section = division). They apply to the table,
+        # the summary figures and the Excel export alike.
+        p = request.query_params
+        semester = p.get('semester') if str(p.get('semester', '')).isdigit() else ''
+        section = str(p.get('section', '')).strip().upper()[:5]
+        qs = exam.attempts.exclude(status='in_progress').select_related('student')
+        if semester:
+            qs = qs.filter(student__semester=int(semester))
+        if section:
+            qs = qs.filter(student__section__iexact=section)
+        attempts = list(qs.order_by('-score'))
         for a in attempts:
             if a.evaluated_at is None and a.submitted_at and a.submitted_at < timezone.now() - timedelta(minutes=2):
                 services.ensure_evaluated(a)
@@ -266,23 +350,8 @@ class FacultyExamResultsView(APIView):
             rows.append(row)
 
         if request.query_params.get('export') == 'xlsx':
-            wb = Workbook()
-            ws = wb.active
-            ws.title = 'Results'
-            ws.append(['Student', 'USN', 'Semester', 'Section', 'Attempt', 'Score', 'Total', 'Result',
-                       'MCQ correct', 'MCQ wrong', 'Violations', 'Malpractice', 'Started', 'Submitted', 'Status'])
-            for r in rows:
-                s = r['student']
-                ws.append([s['full_name'], s['usn'], s['semester'], s['section'], r['attempt_no'], float(r['score']),
-                           float(r['total_marks']), 'Pass' if r['passed'] else 'Fail', r['mcq_correct'], r['mcq_wrong'],
-                           r['tab_switch_count'], 'BOOKED' if r['malpractice'] else '', timezone.localtime(r['started_at']).strftime('%d-%m-%Y %H:%M'),
-                           timezone.localtime(r['submitted_at']).strftime('%d-%m-%Y %H:%M') if r['submitted_at'] else '',
-                           r['status']])
-            resp = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-            resp['Content-Disposition'] = f'attachment; filename="exam_{exam.id}_results.xlsx"'
-            wb.save(resp)
             audit(request, 'exam.export_results', exam)
-            return resp
+            return results_workbook(exam, rows, semester, section)
 
         # Best attempt per student drives the summary statistics.
         best = {}

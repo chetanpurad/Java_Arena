@@ -437,9 +437,24 @@ class ExamTests(Base):
         self.assertEqual(results['summary']['pass_percentage'], 100)
         blocked = c.patch(f'/api/exams/faculty/{exam_id}/', {'questions': []}, format='json')
         self.assertEqual(blocked.status_code, 400)
-        xlsx = c.get(f'/api/exams/faculty/{exam_id}/results/?export=xlsx')
+        xlsx = c.get(f'/api/exams/faculty/{exam_id}/results/?export=xlsx&semester=3&section=A')
         self.assertEqual(xlsx.status_code, 200)
         self.assertIn('spreadsheetml', xlsx['Content-Type'])
+        import io
+        from openpyxl import load_workbook
+        ws = load_workbook(io.BytesIO(xlsx.content)).active
+        top = [ws.cell(row=r, column=1).value for r in range(1, 6)]
+        self.assertEqual(top[0], 'KLE Technological University')
+        self.assertIn('Computer Applications', top[1])
+        self.assertEqual(top[2], 'Examination: Quiz')
+        self.assertIn('Semester 3', top[3]); self.assertIn('Division A', top[3]); self.assertIn('Maximum Marks: 4', top[3])
+        self.assertEqual([ws.cell(row=7, column=c_).value for c_ in (1, 2, 3)], ['Sl. No.', 'USN', 'Name'])
+        self.assertEqual([ws.cell(row=8, column=c_).value for c_ in (2, 3, 6, 7)], ['USN1', 'stu', 4, 4])
+        self.assertIn(ws.cell(row=8, column=8).value, ('Pass', 'Evaluating'))   # background judging does not run inside tests
+        # Division / semester filters apply to the table and the summary as well.
+        self.assertEqual(c.get(f'/api/exams/faculty/{exam_id}/results/?section=B').json()['summary']['students_attempted'], 0)
+        self.assertEqual(c.get(f'/api/exams/faculty/{exam_id}/results/?section=a&semester=3').json()['summary']['students_attempted'], 1)
+        self.assertEqual(len(c.get(f'/api/exams/faculty/{exam_id}/results/?semester=5').json()['attempts']), 0)
 
     def test_dashboards_reflect_database_state(self):
         Submission.objects.create(student=self.student, question=self.problem, code='x', status='Accepted', passed_count=3, total_count=3)

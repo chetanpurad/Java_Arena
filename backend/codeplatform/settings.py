@@ -65,6 +65,9 @@ INSTALLED_APPS = [
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
+# Shown in the heading of exported result sheets.
+COLLEGE_NAME = config('COLLEGE_NAME', default='KLE Technological University')
+DEPARTMENT_NAME = config('DEPARTMENT_NAME', default='Department of Computer Applications (BCA)')
 # Faculty sign in at a hidden address: /portal/<FACULTY_LOGIN_KEY>. The server also refuses
 # faculty sign-in without this key. Change it by setting FACULTY_LOGIN_KEY.
 FACULTY_LOGIN_KEY = config('FACULTY_LOGIN_KEY', default='kletech-staff').strip()

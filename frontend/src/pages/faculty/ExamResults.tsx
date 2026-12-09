@@ -3,11 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpDown, Award, Download, Eye, Percent, Timer, TrendingDown, TrendingUp, Users } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, download, errorMessage } from '@/lib/api';
-import { formatDate, num } from '@/lib/utils';
+import { api, download, errorMessage, withParams } from '@/lib/api';
+import { formatDate, num, SECTIONS, SEMESTERS } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
 import {
-  Badge, Button, Card, CardHeader, EmptyState, PageHeader, ProgressBar, QueryState, SearchInput, Segmented, Skeleton, SkeletonCards, Spinner,
+  Badge, Button, Card, CardHeader, EmptyState, PageHeader, ProgressBar, QueryState, SearchInput, Segmented, Select, Skeleton, SkeletonCards, Spinner,
   Stat, Switch, Table, Td, Th, Tr,
 } from '@/components/ui';
 import { SimpleBarChart } from '@/components/charts';
@@ -33,9 +33,14 @@ export default function ExamResults() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  // Semester / division filters are applied by the server, so the summary cards, the table and
+  // the Excel export always describe the same group of students.
+  const [semester, setSemester] = useState('');
+  const [division, setDivision] = useState('');
   const query = useQuery({
-    queryKey: keys.examResults(id),
-    queryFn: () => api.get<ResultsData>(`/api/exams/faculty/${id}/results/`),
+    queryKey: [...keys.examResults(id), semester, division],
+    queryFn: () => api.get<ResultsData>(`/api/exams/faculty/${id}/results/`, { semester, section: division }),
+    placeholderData: (previous) => previous,
     // Coding answers are judged in the background: keep polling until every attempt is evaluated.
     refetchInterval: (q) => (q.state.data?.attempts.some((a) => !a.evaluated) ? 5000 : false),
   });
@@ -59,7 +64,9 @@ export default function ExamResults() {
   const exportXlsx = async () => {
     setExporting(true);
     try {
-      await download(`/api/exams/faculty/${id}/results/?export=xlsx`, `exam_${id}_results.xlsx`);
+      const group = [semester && `Sem${semester}`, division && `Div${division}`].filter(Boolean).join('_');
+      await download(withParams(`/api/exams/faculty/${id}/results/`, { export: 'xlsx', semester, section: division }),
+        `results_exam_${id}${group ? `_${group}` : ''}.xlsx`);
       toast.success('Results exported');
     } catch (e) {
       toast.error(errorMessage(e));
@@ -142,15 +149,23 @@ export default function ExamResults() {
                     ? <span className="inline-flex items-center gap-2"><Spinner className="h-3.5 w-3.5" />Evaluating coding answers for {pending} attempt{pending === 1 ? '' : 's'}. This page refreshes automatically.</span>
                     : `${data.attempts.length} submitted attempt${data.attempts.length === 1 ? '' : 's'}`}
                   action={<>
+                    <Select aria-label="Filter by semester" value={semester} onChange={(e) => setSemester(e.target.value)} className="h-8 w-36 text-[0.8125rem]">
+                      <option value="">All semesters</option>
+                      {SEMESTERS.map((n) => <option key={n} value={n}>Semester {n}</option>)}
+                    </Select>
+                    <Select aria-label="Filter by division" value={division} onChange={(e) => setDivision(e.target.value)} className="h-8 w-36 text-[0.8125rem]">
+                      <option value="">All divisions</option>
+                      {SECTIONS.map((d) => <option key={d} value={d}>Division {d}</option>)}
+                    </Select>
                     <Segmented value={outcome} onChange={setOutcome} options={[{ value: 'all', label: 'All' }, { value: 'pass', label: 'Pass' }, { value: 'fail', label: 'Fail' }]} />
                     <SearchInput value={search} onChange={setSearch} placeholder="Search student..." className="hidden w-52 md:block" />
                   </>} />
                 <div className="border-b px-5 py-3 md:hidden"><SearchInput value={search} onChange={setSearch} placeholder="Search student..." /></div>
-                {data.attempts.length === 0 ? (
+                {data.attempts.length === 0 && !semester && !division ? (
                   <EmptyState icon={Users} title="No submitted attempts yet" description="Results appear here as soon as students submit this examination." />
                 ) : rows.length === 0 ? (
-                  <EmptyState icon={Users} title="No attempts match" description="Change the search or the pass / fail filter."
-                    action={<Button onClick={() => { setSearch(''); setOutcome('all'); }}>Clear filters</Button>} />
+                  <EmptyState icon={Users} title="No attempts match" description="Change the search, semester, division or pass / fail filter."
+                    action={<Button onClick={() => { setSearch(''); setOutcome('all'); setSemester(''); setDivision(''); }}>Clear filters</Button>} />
                 ) : (
                   <Table>
                     <thead><tr>
