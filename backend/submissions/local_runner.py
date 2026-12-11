@@ -14,6 +14,7 @@ Isolation here is weaker than the Docker sandbox. What it does provide:
   * one execution at a time by default, so a small host is not overwhelmed.
 What it does NOT provide: network isolation or a read-only filesystem.
 """
+import collections
 import os
 import re
 import shutil
@@ -31,8 +32,31 @@ STDERR_LIMIT = 8 * 1024
 CLEAN_ENV = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'LANG': 'C.UTF-8', 'HOME': '/tmp',
              'JAVA_HOME': os.environ.get('JAVA_HOME', '')}
 
-# Executions are queued: a small free host cannot run several JVMs at once.
-_slots = threading.BoundedSemaphore(int(os.environ.get('LOCAL_RUNNER_CONCURRENCY', '1')))
+# ---- Queue ---------------------------------------------------------------------------------
+# Programs run a few at a time (LOCAL_RUNNER_CONCURRENCY); the rest wait in arrival order.
+# The queue is bounded so that waiting programs can never tie up the whole web server.
+CONCURRENCY = max(1, int(os.environ.get('LOCAL_RUNNER_CONCURRENCY', '1')))
+MAX_QUEUE = int(os.environ.get('LOCAL_RUNNER_MAX_QUEUE', '20'))          # waiting interactive runs before "busy"
+QUEUE_WAIT = int(os.environ.get('LOCAL_RUNNER_QUEUE_WAIT_S', '70'))      # below typical proxy timeouts (~100 s)
+BUSY = 'Many students are running code right now. Please wait a few seconds and press Run again.'
+
+_slots = threading.BoundedSemaphore(CONCURRENCY)
+_state = threading.Lock()
+_waiting = []            # tickets in arrival order
+_running = 0
+_recent = collections.deque(maxlen=15)      # seconds taken by recent executions
+
+
+def queue_status(ticket=None):
+    """How busy the runner is, and where a given ticket stands (0 = it is running or next)."""
+    with _state:
+        ahead = None
+        if ticket is not None and ticket in _waiting:
+            ahead = _waiting.index(ticket) + max(0, _running - CONCURRENCY + 1)
+        average = round(sum(_recent) / len(_recent), 1) if _recent else None
+        return {'waiting': len(_waiting), 'running': _running, 'concurrency': CONCURRENCY,
+                'ahead': ahead, 'average_seconds': average,
+                'estimated_wait_seconds': (round((ahead + 1) * average / CONCURRENCY) if ahead is not None and average else None)}
 
 
 def available():
@@ -69,12 +93,15 @@ def _run(script, cwd, stdin=b'', wall=30):
         proc.communicate(stdin, timeout=wall)
         return proc.returncode, False
     except subprocess.TimeoutExpired:
+        return 137, True
+    finally:
+        # Kill whatever this run left behind (background threads, child processes). Only this run's
+        # own process group is touched, so programs of other students running alongside are safe.
         try:
             os.killpg(proc.pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
             pass
         proc.wait()
-        return 137, True
 
 
 def _read(path, limit):
@@ -86,8 +113,11 @@ def _read(path, limit):
 
 
 def _cleanup(workdir):
-    if _as_sandbox_user():
-        # Nothing the student started may outlive the request.
+    with _state:
+        alone = _running <= 1
+    if alone and _as_sandbox_user():
+        # Sweep up anything that escaped its process group - but only when no other student's
+        # program is running, because this kills every process of the sandbox user.
         subprocess.run(['pkill', '-KILL', '-u', str(SANDBOX_UID)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     shutil.rmtree(workdir, ignore_errors=True)
 
@@ -95,14 +125,40 @@ def _cleanup(workdir):
 LIMITS = 'ulimit -c 0; ulimit -f 32768; ulimit -n 256; ulimit -u 256 2>/dev/null; '
 
 
-def execute(source, stdins, time_limit, memory_mb):
+def execute(source, stdins, time_limit, memory_mb, ticket=None, patient=False):
+    """
+    ticket : identifies this request so the browser can ask for its place in the queue.
+    patient: background work (examination evaluation) that may wait a long time and is never turned away.
+    """
+    global _running
     if not available():
         return {'error': 'Java is not installed on this server.'}
+    token = ticket or object()
+    with _state:
+        if not patient and len(_waiting) >= MAX_QUEUE:
+            return {'error': BUSY}
+        _waiting.append(token)
+    acquired = _slots.acquire(timeout=1800 if patient else QUEUE_WAIT)
+    with _state:
+        _waiting.remove(token)
+        if acquired:
+            _running += 1
+    if not acquired:
+        return {'error': BUSY}
+    began = time.monotonic()
+    try:
+        return _execute(source, stdins, time_limit, memory_mb)
+    finally:
+        with _state:
+            _running -= 1
+            _recent.append(time.monotonic() - began)
+        _slots.release()
+
+
+def _execute(source, stdins, time_limit, memory_mb):
     heap = max(32, min(int(memory_mb), MAX_HEAP_MB))
     wall_limit = time_limit * 3 + 10          # generous: small hosts have a fraction of a CPU
     filename, main_class = layout(source)
-    if not _slots.acquire(timeout=240):
-        return {'error': 'The server is busy running other programs. Please try again in a moment.'}
     workdir = tempfile.mkdtemp(prefix='javaarena-')
     try:
         os.makedirs(os.path.join(workdir, 'out'))
@@ -160,5 +216,4 @@ def execute(source, stdins, time_limit, memory_mb):
         return {'compile': {'ok': True, 'output': compile_out, 'time_ms': compile_ms}, 'runs': runs}
     finally:
         _cleanup(workdir)
-        _slots.release()
 

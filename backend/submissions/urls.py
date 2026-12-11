@@ -6,6 +6,7 @@ urlpatterns = [
     path('playground/', views.PlaygroundRunView.as_view()),
     path('run/', views.RunCodeView.as_view()),
     path('submit/', views.SubmitCodeView.as_view()),
+    path('queue/', views.QueueStatusView.as_view()),
     path('mine/', views.MySubmissionsView.as_view()),
     path('<int:pk>/', views.SubmissionDetailView.as_view()),
     path('faculty/', views.FacultySubmissionsView.as_view()),

@@ -54,6 +54,22 @@ You do not need Docker or a running PC. Render builds the service from this repo
   `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend` in Render to enable them.
 - **Free database size** on Neon is limited (about 0.5 GB), which is plenty for a class.
 
+## Running a coding examination for a whole class
+
+The free plan runs one Java program at a time and each takes up to a minute, so it cannot serve a
+class coding examination. For that, upgrade the service to a plan with at least one full CPU and
+2 GB of memory for the examination period, then set these in **Environment** and let it redeploy:
+
+| Setting | Free plan | 1 CPU, 2 GB | 2 CPU, 4 GB |
+|---|---|---|---|
+| `LOCAL_RUNNER_CONCURRENCY` (programs running at once) | 1 | 2 | 4 |
+| `LOCAL_RUNNER_MAX_HEAP_MB` (memory per program) | 128 | 256 | 256 |
+| `LOCAL_RUNNER_MAX_QUEUE` (programs allowed to wait) | 20 | 40 | 60 |
+
+While programs wait, students see their place in the queue. When the queue is full, further runs are
+asked to try again in a few seconds, so the rest of the site (MCQs, autosave) stays responsive.
+Ask students to sign in a few minutes before the start time.
+
 ## Updating
 
 Push changes to GitHub; Render rebuilds and redeploys automatically. Your data stays in Neon.

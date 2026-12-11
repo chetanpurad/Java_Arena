@@ -1,6 +1,7 @@
 """Built-in (no Docker) Java runner. Runs only where a JDK is installed on a POSIX host, e.g. the hosting image."""
 import os
 import unittest
+import unittest.mock
 
 from django.test import SimpleTestCase
 
@@ -51,3 +52,24 @@ class LocalRunnerTests(SimpleTestCase):
         for expected in ('app=false', 'settings=false', 'procenv=false', 'env=null', 'dburl=null', 'key=null'):
             self.assertIn(expected, out)
         self.assertNotIn('user=root', out)
+
+    def test_programs_running_side_by_side_do_not_disturb_each_other(self):
+        """With several programs at once, finishing (and cleaning up) one must not kill another."""
+        import threading
+        slots = threading.BoundedSemaphore(3)
+        source = main_('Scanner s = new Scanner(System.in); int n = s.nextInt(); long t = 0; '
+                       'for (int i = 0; i < 3000000; i++) t += i % 7; System.out.println(n * 2);')
+        results = {}
+
+        def one(i):
+            results[i] = self.run_java(source, [str(i), str(i + 100)])
+
+        with unittest.mock.patch.object(local_runner, '_slots', slots), unittest.mock.patch.object(local_runner, 'CONCURRENCY', 3):
+            threads = [threading.Thread(target=one, args=(i,)) for i in range(6)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(240)
+        for i in range(6):
+            self.assertTrue(results[i]['compile']['ok'], results[i])
+            self.assertEqual([x['stdout'].strip() for x in results[i]['runs']], [str(i * 2), str((i + 100) * 2)])

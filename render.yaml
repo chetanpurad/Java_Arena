@@ -20,5 +20,12 @@ services:
         sync: false          # secret word in the hidden faculty sign-in address: /portal/<this>
       - key: RUNNER_MODE
         value: local
+      # Code runner sizing. These defaults suit the free plan (one program at a time).
+      # On a plan with a full CPU and 2 GB or more, set LOCAL_RUNNER_CONCURRENCY to 2 and
+      # LOCAL_RUNNER_MAX_HEAP_MB to 256 in the dashboard (see docs/DEPLOY_RENDER.md).
+      - key: LOCAL_RUNNER_CONCURRENCY
+        value: "1"
+      - key: LOCAL_RUNNER_MAX_HEAP_MB
+        value: "128"
       - key: DEBUG
         value: "False"

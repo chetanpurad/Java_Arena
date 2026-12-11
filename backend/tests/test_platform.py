@@ -75,6 +75,16 @@ class Base(TestCase):
 class AuthTests(Base):
     def test_passwords_are_argon2_hashed(self):
         self.assertTrue(self.student.password.startswith('argon2'))
+        self.assertIn('m=19456,t=2,p=1', self.student.password)      # small memory cost: a class signing in together is safe
+        # A hash made with Django's heavier default still verifies and is upgraded on the next sign-in.
+        from django.contrib.auth.hashers import Argon2PasswordHasher
+        self.student.password = Argon2PasswordHasher().encode(PW, Argon2PasswordHasher().salt())
+        self.student.save()
+        self.assertIn('m=102400', self.student.password)
+        ok = APIClient().post('/api/auth/login/', {'usn': 'USN1', 'password': PW, 'portal': 'student'}, format='json')
+        self.assertEqual(ok.status_code, 200)
+        self.student.refresh_from_db()
+        self.assertIn('m=19456', self.student.password)
         self.assertNotIn(PW, self.student.password)
 
     def test_login_requires_csrf_token(self):
@@ -219,6 +229,43 @@ class RBACTests(Base):
 
 
 class JudgeTests(Base):
+    def test_runner_queue_is_bounded_and_reports_position(self):
+        import threading
+        import time
+        from submissions import local_runner as lr
+        release, results = threading.Event(), {}
+
+        def slow(*args):
+            release.wait(10)
+            return {'compile': {'ok': True, 'output': '', 'time_ms': 1}, 'runs': []}
+
+        def run(name, **kw):
+            results[name] = lr.execute('class Main {}', [''], 2, 64, **kw)
+
+        with mock.patch.object(lr, 'available', return_value=True), mock.patch.object(lr, '_execute', side_effect=slow),                 mock.patch.object(lr, 'MAX_QUEUE', 2), mock.patch.object(lr, 'QUEUE_WAIT', 10),                 mock.patch.object(lr, 'CONCURRENCY', 1), mock.patch.object(lr, '_slots', threading.BoundedSemaphore(1)):
+            threads = [threading.Thread(target=run, args=(n,), kwargs={'ticket': n}) for n in ('first', 'second', 'third')]
+            for t in threads:
+                t.start()
+                time.sleep(0.15)
+            status = lr.queue_status('third')
+            self.assertEqual((status['running'], status['waiting'], status['ahead']), (1, 2, 2))
+            self.assertEqual(lr.queue_status('second')['ahead'], 1)
+            self.assertIsNone(lr.queue_status('unknown')['ahead'])
+            # The queue is full: another interactive run is turned away at once instead of tying up the server...
+            self.assertEqual(lr.execute('class Main {}', [''], 2, 64, ticket='fourth'), {'error': lr.BUSY})
+            # ...but background examination evaluation is never refused.
+            patient = threading.Thread(target=run, args=('evaluation',), kwargs={'patient': True})
+            patient.start()
+            time.sleep(0.15)
+            self.assertEqual(lr.queue_status()['waiting'], 3)
+            release.set()
+            for t in threads + [patient]:
+                t.join(10)
+        self.assertTrue(all(results[n].get('compile', {}).get('ok') for n in ('first', 'second', 'third', 'evaluation')), results)
+        self.assertEqual((lr.queue_status()['running'], lr.queue_status()['waiting']), (0, 0))
+        self.assertIsNotNone(lr.queue_status()['average_seconds'])
+        self.assertEqual(self.client_for(self.student).get('/api/submissions/queue/?ticket=x').status_code, 200)
+
     def test_operator_starter_problems_are_consistent(self):
         from learning.models import Topic as T
         from questions import starter_operators as ops

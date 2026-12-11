@@ -18,6 +18,7 @@ Leading whitespace, internal spacing, blank lines in the middle and letter case
 are all significant.
 """
 import logging
+import threading
 from dataclasses import dataclass, field
 
 import requests
@@ -43,6 +44,17 @@ public class Main {
 
 class RunnerUnavailable(Exception):
     pass
+
+
+# Per-request context for the runner queue, set by the view that received the request:
+#   ticket  - lets the browser ask where its run stands in the queue
+#   patient - background evaluation that may wait and is never turned away as "busy"
+_context = threading.local()
+
+
+def set_context(ticket=None, patient=False):
+    _context.ticket = str(ticket)[:64] if ticket else None
+    _context.patient = patient
 
 
 def normalize(text):
@@ -85,7 +97,8 @@ def execute(source, stdins, time_limit=DEFAULT_TIME_LIMIT_SECONDS, memory_mb=DEF
     if settings.RUNNER_MODE == 'local':
         # No Docker available on this host: use the built-in runner (see local_runner.py).
         from . import local_runner
-        data = local_runner.execute(source, list(stdins), time_limit, memory_mb)
+        data = local_runner.execute(source, list(stdins), time_limit, memory_mb,
+                                    ticket=getattr(_context, 'ticket', None), patient=getattr(_context, 'patient', False))
         if data.get('error'):
             raise RunnerUnavailable(data['error'])
         return data

@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { Alert, Button, ConfirmDialog, IconButton, Spinner, Tabs, Textarea } from '@/components/ui';
 import ResultPanel, { type ExecResult } from '@/components/ResultPanel';
+import { useRunQueue } from '@/lib/runQueue';
 import type { CodeEditorHandle } from '@/components/CodeEditor';
 
 const CodeEditor = lazy(() => import('@/components/CodeEditor'));
@@ -50,6 +51,7 @@ export default function Practice() {
   }, [code, stdin, base]);
   useEffect(() => save('javaarena:editor-font', String(fontSize)), [fontSize]);
 
+  const queue = useRunQueue();
   const run = async () => {
     const now = latest.current;
     if (now.running) return;
@@ -58,17 +60,18 @@ export default function Practice() {
     setProblem(null);
     setTab('output');
     try {
-      setResult(await api.post<ExecResult>('/api/submissions/playground/', { code: now.code, stdin: now.stdin }));
+      setResult(await api.post<ExecResult>('/api/submissions/playground/', { code: now.code, stdin: now.stdin, ticket: queue.begin() }));
     } catch (e) {
       setResult(null);
       if (e instanceof ApiError && e.status === 503) {
-        setProblem({ tone: 'danger', title: 'Execution service unavailable', text: `${e.message} Your code is saved in this browser - try again in a moment.` });
+        setProblem({ tone: 'warning', title: 'Could not run right now', text: `${e.message} Your code is saved in this browser.` });
       } else if (e instanceof ApiError && e.status === 429) {
         setProblem({ tone: 'warning', title: 'Slow down a little', text: 'You are running code too frequently. Wait a few seconds and run again.' });
       } else {
         setProblem({ tone: 'danger', title: 'Could not run your code', text: errorMessage(e) });
       }
     } finally {
+      queue.end();
       setRunning(false);
     }
   };
@@ -119,7 +122,7 @@ export default function Practice() {
             ) : problem ? (
               <div className="p-4"><Alert tone={problem.tone} title={problem.title}>{problem.text}</Alert></div>
             ) : (
-              <ResultPanel result={result} running={running} runningLabel="Compiling and running..." idleHint="Run your program to see its output here." />
+              <ResultPanel result={result} running={running} runningLabel={queue.label('Compiling and running...')} idleHint="Run your program to see its output here." />
             )}
           </div>
         </section>

@@ -10,6 +10,7 @@ import { cn, formatMemory, timeAgo } from '@/lib/utils';
 import { Alert, Button, Checkbox, ConfirmDialog, EmptyState, ErrorState, IconButton, Segmented, Select, Skeleton, Spinner, Tabs, Textarea } from '@/components/ui';
 import ResultPanel, { VerdictBadge, type ExecResult } from '@/components/ResultPanel';
 import Celebration from '@/components/Celebration';
+import { useRunQueue } from '@/lib/runQueue';
 import type { CodeEditorHandle } from '@/components/CodeEditor';
 import ProblemDescription, { IOBlock, visibleCases, type ProblemDetail } from './ProblemDescription';
 
@@ -21,7 +22,8 @@ interface SubmissionBrief {
 }
 
 export function execErrorText(e: unknown) {
-  if (e instanceof ApiError && e.status === 503) return 'The Java execution service is unavailable right now. Your code was not run. Please try again shortly.';
+  // 503 = the runner is busy (queue full) or down; the server's message says which.
+  if (e instanceof ApiError && e.status === 503) return e.message || 'The Java execution service is unavailable right now. Your code was not run. Please try again shortly.';
   if (e instanceof ApiError && e.status === 429) return 'You are running code too frequently. Wait a few seconds and try again.';
   return errorMessage(e);
 }
@@ -83,6 +85,7 @@ export default function Workspace() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [pendingLoad, setPendingLoad] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState<number | null>(null);
+  const queue = useRunQueue();
   const [split, setSplit] = useState(32);      // the editor gets about two thirds of the width
   const editorRef = useRef<CodeEditorHandle>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -114,11 +117,12 @@ export default function Workspace() {
   const fail = (e: unknown) => { setExecError(execErrorText(e)); setResult(null); setBottomTab('result'); setBottomOpen(true); };
 
   const run = useMutation({
-    mutationFn: () => api.post<ExecResult>('/api/submissions/run/', { question: problemId, code, ...(useCustom ? { custom_input: customInput } : {}) }),
-    onSuccess: (d) => finish(d, false), onError: fail,
+    mutationFn: () => api.post<ExecResult>('/api/submissions/run/', { question: problemId, code, ticket: queue.begin(), ...(useCustom ? { custom_input: customInput } : {}) }),
+    onSuccess: (d) => finish(d, false), onError: fail, onSettled: () => queue.end(),
   });
   const submit = useMutation({
-    mutationFn: () => api.post<ExecResult>('/api/submissions/submit/', { question: problemId, code }),
+    mutationFn: () => api.post<ExecResult>('/api/submissions/submit/', { question: problemId, code, ticket: queue.begin() }),
+    onSettled: () => queue.end(),
     onSuccess: (d) => {
       finish(d, true);
       if (d.status === 'Accepted') setCelebrate(d.total_count ?? 0);      // congratulations + confetti
@@ -226,7 +230,7 @@ export default function Workspace() {
                 {bottomTab === 'result' && (
                   execError ? <div className="p-4"><Alert tone="danger" title="Could not run your code">{execError}</Alert></div>
                     : <ResultPanel result={result} running={busy} submitted={wasSubmit}
-                        runningLabel={submit.isPending ? 'Judging against all test cases...' : 'Compiling and running...'}
+                        runningLabel={queue.label(submit.isPending ? 'Judging against all test cases...' : 'Compiling and running...')}
                         idleHint="Run Code to test against the sample cases, or Submit to be judged on all test cases." />
                 )}
               </div>

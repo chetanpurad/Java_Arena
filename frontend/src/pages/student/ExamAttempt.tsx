@@ -23,6 +23,7 @@ import { Logo } from '@/components/AppShell';
 import { CodeBlockView, Prose } from '@/components/RichText';
 import ResultPanel, { type ExecResult } from '@/components/ResultPanel';
 import Celebration from '@/components/Celebration';
+import { useRunQueue } from '@/lib/runQueue';
 import type { CodeEditorHandle } from '@/components/CodeEditor';
 import ProblemDescription, { type ProblemDetail } from './ProblemDescription';
 import { execErrorText } from './Workspace';
@@ -121,6 +122,7 @@ export default function ExamAttempt() {
   const [violations, setViolations] = useState(0);
   const [duplicateTab, setDuplicateTab] = useState(false);
   const [celebrate, setCelebrate] = useState<number | null>(null);
+  const queue = useRunQueue();
   const armed = useRef(false);            // proctoring starts once the student has entered the examination
   const lastMinor = useRef<Record<string, number>>({});
 
@@ -412,13 +414,14 @@ export default function ExamAttempt() {
     setRunError((e) => ({ ...e, [q.id]: '' }));
     try {
       const res = await api.post<ExecResult>(`/api/exams/attempts/${attemptId}/run/`,
-        { exam_question: q.id, code: a.code, ...(useCustom ? { custom_input: customInput } : {}) });
+        { exam_question: q.id, code: a.code, ticket: queue.begin(), ...(useCustom ? { custom_input: customInput } : {}) });
       setResults((r) => ({ ...r, [q.id]: res }));
       if (!useCustom && res.status === 'Accepted') setCelebrate(res.total_count ?? 0);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) { toast.info('Time is up. Submitting your examination.'); finalize(); }
       else setRunError((er) => ({ ...er, [q.id]: execErrorText(e) }));
     } finally {
+      queue.end();
       setRunning(false);
     }
   };
@@ -601,7 +604,7 @@ export default function ExamAttempt() {
                           <Textarea mono rows={4} value={customInput} onChange={(e) => setCustomInput(e.target.value)} disabled={!useCustom} aria-label="Custom input" />
                         </div>
                       ) : runError[q.id] ? <div className="p-4"><Alert tone="danger" title="Could not run your code">{runError[q.id]}</Alert></div>
-                        : <ResultPanel result={results[q.id] ?? null} running={running}
+                        : <ResultPanel result={results[q.id] ?? null} running={running} runningLabel={queue.label('Compiling and running...')}
                             idleHint="Run Code checks the sample cases only. Your saved code is judged against hidden test cases when you submit the examination." />}
                     </div>
                   </div>

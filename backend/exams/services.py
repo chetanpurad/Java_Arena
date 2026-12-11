@@ -146,6 +146,7 @@ def _evaluate_coding_thread(attempt_id):
             return
         _evaluating.add(attempt_id)
     try:
+        judge.set_context(patient=True)      # evaluation waits its turn; it is never turned away as "busy"
         evaluate_coding(ExamAttempt.objects.select_related('exam', 'student').get(pk=attempt_id))
     except Exception:
         log.exception('Evaluation failed for attempt %s', attempt_id)

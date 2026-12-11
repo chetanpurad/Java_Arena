@@ -13,6 +13,7 @@ from .models import Submission
 
 
 def read_code(request):
+    judge.set_context(ticket=request.data.get('ticket'))      # lets the browser follow this run in the queue
     code = request.data.get('code')
     if not isinstance(code, str) or not code.strip():
         raise ValidationError({'detail': 'Write some code first.'})
@@ -199,6 +200,16 @@ class FacultyTestRunView(_Exec):
         return Response(judge.public_payload(result, reveal_hidden=True))
 
 
+class QueueStatusView(APIView):
+    """Where a run stands in the execution queue: GET ?ticket=<the ticket sent with run / submit>."""
+
+    def get(self, request):
+        if settings.RUNNER_MODE != 'local':
+            return Response({'waiting': 0, 'running': 0, 'ahead': None, 'estimated_wait_seconds': None})
+        from . import local_runner
+        return Response(local_runner.queue_status(str(request.query_params.get('ticket') or '')[:64] or None))
+
+
 class RunnerHealthView(APIView):
     permission_classes = [IsFaculty]
 
@@ -207,7 +218,7 @@ class RunnerHealthView(APIView):
         if settings.RUNNER_MODE == 'local':
             from . import local_runner
             ok = local_runner.available()
-            return Response({'ok': ok, 'docker': 'not used (built-in runner)', 'max_concurrency': 1,
+            return Response({'ok': ok, 'docker': 'not used (built-in runner)', 'max_concurrency': local_runner.CONCURRENCY,
                              'languages': {'java': {'image': 'server JDK', 'ready': ok}},
                              **({} if ok else {'error': 'Java (JDK) is not installed on this server.'})},
                             status=200 if ok else 503)

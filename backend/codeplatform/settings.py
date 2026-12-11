@@ -120,7 +120,7 @@ if '-pooler' in str(DATABASES['default'].get('HOST', '')):
 
 # ---- Passwords -------------------------------------------------------------------
 PASSWORD_HASHERS = [
-    'django.contrib.auth.hashers.Argon2PasswordHasher',      # Argon2id
+    'accounts.hashers.LeanArgon2PasswordHasher',             # Argon2id, sized for small hosts (see accounts/hashers.py)
     'django.contrib.auth.hashers.PBKDF2PasswordHasher',      # verifies legacy CodeArena hashes; upgraded on login
 ]
 AUTH_PASSWORD_VALIDATORS = [
