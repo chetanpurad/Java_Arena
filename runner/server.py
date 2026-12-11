@@ -32,6 +32,7 @@ import logging
 import os
 import re
 import secrets
+import shlex
 import subprocess
 import threading
 import time
@@ -85,15 +86,24 @@ class Java:
     @staticmethod
     def layout(source):
         """Return (file name, fully-qualified main class) for a source file."""
-        stripped = re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', ' ', source, flags=re.S)
+        stripped = re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])\'', ' ', source, flags=re.S)
         public = re.search(r'\bpublic\s+(?:final\s+|abstract\s+)*(?:class|interface|enum|record)\s+([A-Za-z_]\w*)', stripped)
         main_at = re.search(r'\bstatic\s+(?:public\s+)?void\s+main\s*\(', stripped)
-        main_class = None
+        # The class that holds main is the one whose braces enclose it - not simply the last class
+        # written above it (a small helper class above main must not be mistaken for the program).
+        enclosing, pending = [], None
         if main_at:
-            for m in re.finditer(r'\bclass\s+([A-Za-z_]\w*)', stripped[:main_at.start()]):
-                main_class = m.group(1)
-        main_class = main_class or (public.group(1) if public else 'Main')
-        file_class = public.group(1) if public else main_class
+            for m in re.finditer(r'\b(?:class|interface|enum|record)\s+([A-Za-z_]\w*)|[{}]', stripped[:main_at.start()]):
+                if m.group(1):
+                    pending = m.group(1)
+                elif m.group() == '{':
+                    enclosing.append(pending)
+                    pending = None
+                elif enclosing:
+                    enclosing.pop()
+        enclosing = [name for name in enclosing if name]
+        main_class = '$'.join(enclosing) or (public.group(1) if public else 'Main')
+        file_class = public.group(1) if public else (enclosing[0] if enclosing else main_class)
         package = re.search(r'^\s*package\s+([A-Za-z_][\w.]*)\s*;', stripped, flags=re.M)
         qualified = f'{package.group(1)}.{main_class}' if package else main_class
         return f'{file_class}.java', qualified
@@ -106,7 +116,7 @@ class Java:
     @classmethod
     def run_cmd(cls, main_class, memory_mb):
         return (f'java -Xmx{memory_mb}m -Xss16m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 '
-                f'-XX:MaxMetaspaceSize=96m -Djava.security.egd=file:/dev/urandom -cp /work/out {main_class}')
+                f'-XX:MaxMetaspaceSize=96m -Djava.security.egd=file:/dev/urandom -cp /work/out {shlex.quote(main_class)}')
 
     @staticmethod
     def is_oom(stderr):

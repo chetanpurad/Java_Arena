@@ -17,6 +17,9 @@ FROM eclipse-temurin:21-jdk-noble AS app
 RUN apt-get update     && apt-get install -y --no-install-recommends python3 python3-venv time procps     && rm -rf /var/lib/apt/lists/*     && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin sandbox
 # MALLOC_ARENA_MAX stops the C allocator reserving a separate memory pool for every server thread.
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1     DEBUG=False RUNNER_MODE=local FRONTEND_DIST=/app/frontend/dist MALLOC_ARENA_MAX=2
+# Speed: build the always-running compiler and prepare Java's startup data once, here.
+COPY backend/submissions/java/ /tmp/javaarena-java/
+RUN sh /tmp/javaarena-java/build.sh /opt/javaarena && rm -rf /tmp/javaarena-java
 WORKDIR /app/backend
 COPY backend/requirements.txt ./
 RUN python3 -m venv /opt/venv && pip install --no-cache-dir -r requirements.txt

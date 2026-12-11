@@ -73,3 +73,16 @@ Ask students to sign in a few minutes before the start time.
 ## Updating
 
 Push changes to GitHub; Render rebuilds and redeploys automatically. Your data stays in Neon.
+
+## Speed: how programs are compiled and started
+
+Two things keep Run and Submit quick on a small plan. Both are built automatically with the site.
+
+- **Always-running compiler.** The Java compiler starts once with the site and stays running, instead of
+  starting from nothing for every program. It uses about 80 MB of memory. Set `LOCAL_RUNNER_COMPILE_SERVER=0`
+  to switch it off (the site then compiles the old, slower way).
+- **Prepared startup data.** The parts of Java that student programs normally use are prepared once when the
+  site is built. Set `LOCAL_RUNNER_STARTUP_ARCHIVE=0` to switch it off.
+
+If the always-running compiler ever stops, the site notices, compiles that program the old way and starts
+a new compiler for the next one.
