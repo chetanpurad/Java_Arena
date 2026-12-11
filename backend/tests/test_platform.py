@@ -553,6 +553,36 @@ class ExamTests(Base):
         self.assertEqual(c.get(f'/api/exams/faculty/{exam_id}/results/?section=a&semester=3').json()['summary']['students_attempted'], 1)
         self.assertEqual(len(c.get(f'/api/exams/faculty/{exam_id}/results/?semester=5').json()['attempts']), 0)
 
+    def test_topic_progress_counts_students_per_topic(self):
+        arrays = Topic.objects.create(title='Arrays', is_published=True, order=2)
+        second = Question.objects.create(title='Max', description='m', sample_output='1', created_by=self.faculty, topic=self.topic)
+        third = Question.objects.create(title='Rev', description='r', sample_output='1', created_by=self.faculty, topic=arrays)
+        def sub(student, question, status):
+            Submission.objects.create(student=student, question=question, code='x', status=status)
+        sub(self.student, self.problem, 'Wrong Answer'); sub(self.student, self.problem, 'Accepted'); sub(self.student, second, 'Accepted')
+        sub(self.other, self.problem, 'Wrong Answer')
+        Submission.objects.create(student=self.other, question=third, code='x', status='Accepted', kind='exam')    # exam work is not practice
+        f = self.client_for(self.faculty)
+        data = f.get('/api/analytics/faculty/topic-progress/').json()
+        self.assertEqual((data['total_students'], [t['topic'] for t in data['topics']]), (2, ['Loops', 'Arrays']))
+        loops, arr = data['topics']
+        self.assertEqual((loops['problem_count'], loops['students_submitted'], loops['students_solved_any'], loops['students_completed'], loops['submissions']),
+                         (2, 2, 1, 1, 4))
+        self.assertEqual({p['title']: (p['students_submitted'], p['students_solved']) for p in loops['problems']}, {'Sum': (2, 1), 'Max': (1, 1)})
+        self.assertEqual([p['title'] for p in loops['problems']], ['Sum', 'Max'])            # in the order they were created
+        # A solved challenge that is later unpublished no longer counts towards the student's progress.
+        mine = self.client_for(self.student)
+        self.assertEqual(mine.get('/api/questions/problems/').json()['solved_count'], 2)
+        Question.objects.filter(pk=second.pk).update(is_active=False)
+        after = mine.get('/api/questions/problems/').json()
+        self.assertEqual((after['solved_count'], after['total_count']), (1, 2))
+        Question.objects.filter(pk=second.pk).update(is_active=True)
+        self.assertEqual((arr['students_submitted'], arr['students_completed']), (0, 0))
+        self.other.section = 'B'; self.other.save()
+        only_a = f.get('/api/analytics/faculty/topic-progress/?section=A&semester=3').json()
+        self.assertEqual((only_a['total_students'], only_a['topics'][0]['students_submitted']), (1, 1))
+        self.assertEqual(self.client_for(self.student).get('/api/analytics/faculty/topic-progress/').status_code, 403)
+
     def test_dashboards_reflect_database_state(self):
         Submission.objects.create(student=self.student, question=self.problem, code='x', status='Accepted', passed_count=3, total_count=3)
         fac = self.client_for(self.faculty).get('/api/analytics/faculty/dashboard/').json()

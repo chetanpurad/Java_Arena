@@ -86,7 +86,7 @@ def _student_sets(user):
 
 def library_queryset():
     return (Question.objects.filter(is_active=True, in_library=True)
-            .select_related('topic').prefetch_related('test_cases', 'code_templates'))
+            .select_related('topic', 'topic__parent').prefetch_related('test_cases', 'code_templates'))
 
 
 class StudentProblemListView(APIView):
@@ -94,7 +94,7 @@ class StudentProblemListView(APIView):
 
     def get(self, request):
         p = request.query_params
-        qs = library_queryset().order_by('topic__order', 'id')
+        qs = library_queryset().order_by('id')
         if p.get('topic'):
             qs = qs.filter(topic_id=p['topic'])
         if p.get('difficulty'):
@@ -102,13 +102,20 @@ class StudentProblemListView(APIView):
         if p.get('search'):
             qs = qs.filter(title__icontains=p['search'].strip())
         solved, attempted = _student_sets(request.user)
-        rows = [student_problem_brief(q, solved, attempted) for q in qs]
+        def syllabus_order(q):
+            t = q.topic
+            if t is None:
+                return (10 ** 6, 0, 0, 0, 0, q.id)
+            return (t.parent.order, t.parent_id, 1, t.order, t.id, q.id) if t.parent_id else (t.order, t.id, 0, 0, 0, q.id)
+        rows = [student_problem_brief(q, solved, attempted) for q in sorted(qs, key=syllabus_order)]
         if p.get('type') in ('program', 'function'):
             rows = [r for r in rows if r['problem_type'] == p['type']]
         if p.get('status') in ('solved', 'unsolved', 'attempted'):
             want = p['status']
             rows = [r for r in rows if (r['status'] == want if want != 'unsolved' else r['status'] != 'solved')]
-        return Response({'results': rows, 'solved_count': len(solved), 'total_count': library_queryset().count()})
+        # Progress counts only challenges that are currently published.
+        published = set(library_queryset().values_list('id', flat=True))
+        return Response({'results': rows, 'solved_count': len(solved & published), 'total_count': len(published)})
 
 
 class StudentProblemDetailView(APIView):

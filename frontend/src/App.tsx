@@ -26,6 +26,7 @@ const FQuestionBank = lazy(() => import('./pages/faculty/QuestionBank'));
 const FMcqEditor = lazy(() => import('./pages/faculty/McqEditor'));
 const FProblems = lazy(() => import('./pages/faculty/Problems'));
 const FProblemEditor = lazy(() => import('./pages/faculty/ProblemEditor'));
+const FTopicProgress = lazy(() => import('./pages/faculty/TopicProgress'));
 const FExams = lazy(() => import('./pages/faculty/Exams'));
 const FExamEditor = lazy(() => import('./pages/faculty/ExamEditor'));
 const FExamPreview = lazy(() => import('./pages/faculty/ExamPreview'));
@@ -77,6 +78,7 @@ export default function App() {
             <Route path="problems" element={<FProblems />} />
             <Route path="problems/new" element={<FProblemEditor />} />
             <Route path="problems/:id" element={<FProblemEditor />} />
+            <Route path="topic-progress" element={<FTopicProgress />} />
             <Route path="exams" element={<FExams />} />
             <Route path="exams/new" element={<FExamEditor />} />
             <Route path="exams/:id" element={<FExamEditor />} />

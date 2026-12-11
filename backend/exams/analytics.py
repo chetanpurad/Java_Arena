@@ -197,6 +197,59 @@ class FacultyStudentPerformanceView(APIView):
         return Response(data)
 
 
+class FacultyTopicProgressView(APIView):
+    """
+    Topic-wise practice progress: for every topic (and each challenge in it) how many students have
+    submitted and how many have solved it. Optional filters: ?semester=&section= (division).
+    """
+    permission_classes = [IsFaculty]
+
+    def get(self, request):
+        p = request.query_params
+        students = User.objects.filter(role='student', is_active=True)
+        if str(p.get('semester', '')).isdigit():
+            students = students.filter(semester=int(p['semester']))
+        if p.get('section'):
+            students = students.filter(section__iexact=str(p['section']).strip())
+        student_ids = set(students.values_list('id', flat=True))
+        problems = list(Question.objects.filter(is_active=True, in_library=True).select_related('topic', 'topic__parent').order_by('id'))
+        attempted, solved, submissions = {}, {}, {}
+        rows = Submission.objects.filter(kind='practice', student_id__in=student_ids,
+                                         question__in=problems).values_list('student_id', 'question_id', 'status')
+        for student_id, question_id, status in rows:
+            attempted.setdefault(question_id, set()).add(student_id)
+            submissions[question_id] = submissions.get(question_id, 0) + 1
+            if status == 'Accepted':
+                solved.setdefault(question_id, set()).add(student_id)
+
+        groups = {}
+        for q in problems:
+            t = q.topic
+            key = t.id if t else 0
+            if key not in groups:
+                sort = ((t.parent.order, t.parent_id, 1, t.order, t.id) if t and t.parent_id
+                        else (t.order, t.id, 0, 0, 0) if t else (10 ** 6, 0, 0, 0, 0))
+                groups[key] = {'topic_id': t.id if t else None, 'topic': t.title if t else 'Other challenges',
+                               'parent': t.parent.title if t and t.parent_id else None, 'sort': sort, 'problems': []}
+            groups[key]['problems'].append(q)
+
+        topics = []
+        for g in sorted(groups.values(), key=lambda g: g['sort']):
+            ids = [q.id for q in g['problems']]
+            tried = set().union(*(attempted.get(i, set()) for i in ids))
+            solved_any = set().union(*(solved.get(i, set()) for i in ids))
+            completed = set.intersection(*(solved.get(i, set()) for i in ids)) if ids else set()
+            topics.append({
+                'topic_id': g['topic_id'], 'topic': g['topic'], 'parent': g['parent'], 'problem_count': len(ids),
+                'students_submitted': len(tried), 'students_solved_any': len(solved_any), 'students_completed': len(completed),
+                'submissions': sum(submissions.get(i, 0) for i in ids),
+                'problems': [{'id': q.id, 'title': q.title, 'difficulty': q.difficulty,
+                              'students_submitted': len(attempted.get(q.id, ())), 'students_solved': len(solved.get(q.id, ())),
+                              'submissions': submissions.get(q.id, 0)} for q in g['problems']],
+            })
+        return Response({'total_students': len(student_ids), 'topics': topics})
+
+
 # ---- Student --------------------------------------------------------------------------------
 class StudentDashboardView(APIView):
     permission_classes = [IsStudent]

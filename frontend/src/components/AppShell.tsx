@@ -21,6 +21,7 @@ const FACULTY_NAV: NavGroup[] = [
   { title: 'Assess', items: [
     { to: '/faculty/question-bank', label: 'Question Bank', icon: ListChecks },
     { to: '/faculty/problems', label: 'Coding Problems', icon: Code2 },
+    { to: '/faculty/topic-progress', label: 'Topic Progress', icon: BarChart3 },
     { to: '/faculty/exams', label: 'Examinations', icon: ClipboardList },
     { to: '/faculty/results', label: 'Results', icon: Trophy },
   ] },
