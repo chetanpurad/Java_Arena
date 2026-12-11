@@ -250,6 +250,148 @@ class FacultyTopicProgressView(APIView):
         return Response({'total_students': len(student_ids), 'topics': topics})
 
 
+class FacultyTopicStudentsView(APIView):
+    """
+    Who has submitted: one row per student for a topic (?topic=<id>, 0 = challenges without a topic)
+    or for a single challenge (?question=<id>).
+    Filters: ?semester=&section=&status=submitted|solved|completed|not_submitted. ?export=xlsx downloads the list.
+    """
+    permission_classes = [IsFaculty]
+    STATUS_LABEL = {'completed': 'Completed', 'solved': 'Solved some', 'attempted': 'Submitted, not solved',
+                    'not_submitted': 'Not submitted'}
+
+    def get(self, request):
+        p = request.query_params
+        library = Question.objects.filter(is_active=True, in_library=True).select_related('topic')
+        if p.get('question'):
+            question = get_object_or_404(library, pk=p['question'])
+            problems, scope = [question], {'kind': 'challenge', 'title': question.title,
+                                           'topic': question.topic.title if question.topic else None}
+        else:
+            topic_id = int(p['topic']) if str(p.get('topic', '')).isdigit() else 0
+            if topic_id:
+                topic = get_object_or_404(Topic, pk=topic_id)
+                problems, scope = list(library.filter(topic=topic)), {'kind': 'topic', 'title': topic.title, 'topic': topic.title}
+            else:
+                problems, scope = list(library.filter(topic__isnull=True)), {'kind': 'topic', 'title': 'Other challenges', 'topic': None}
+        students = User.objects.filter(role='student', is_active=True)
+        semester = p.get('semester') if str(p.get('semester', '')).isdigit() else ''
+        section = str(p.get('section', '')).strip().upper()[:5]
+        if semester:
+            students = students.filter(semester=int(semester))
+        if section:
+            students = students.filter(section__iexact=section)
+        students = list(students)
+
+        stats = {}
+        subs = Submission.objects.filter(kind='practice', question__in=problems, student__in=students).values_list(
+            'student_id', 'question_id', 'status', 'submitted_at')
+        for student_id, question_id, status, at in subs:
+            s = stats.setdefault(student_id, {'attempted': set(), 'solved': set(), 'submissions': 0, 'last': at})
+            s['attempted'].add(question_id)
+            s['submissions'] += 1
+            s['last'] = max(s['last'], at)
+            if status == 'Accepted':
+                s['solved'].add(question_id)
+
+        total = len(problems)
+        rows = []
+        for u in students:
+            s = stats.get(u.id)
+            solved, attempted = (len(s['solved']), len(s['attempted'])) if s else (0, 0)
+            status = ('not_submitted' if not attempted else 'completed' if total and solved == total
+                      else 'solved' if solved else 'attempted')
+            rows.append({'id': u.id, 'usn': u.roll_number, 'full_name': u.full_name, 'semester': u.semester, 'section': u.section,
+                         'solved': solved, 'attempted': attempted, 'total': total, 'submissions': s['submissions'] if s else 0,
+                         'last_submitted_at': s['last'] if s else None, 'status': status})
+        counts = {'all': len(rows), 'submitted': sum(1 for r in rows if r['attempted']),
+                  'solved': sum(1 for r in rows if r['solved']), 'completed': sum(1 for r in rows if r['status'] == 'completed'),
+                  'not_submitted': sum(1 for r in rows if not r['attempted'])}
+        wanted = p.get('status', '')
+        keep = {'submitted': lambda r: r['attempted'] > 0, 'solved': lambda r: r['solved'] > 0,
+                'completed': lambda r: r['status'] == 'completed', 'not_submitted': lambda r: r['attempted'] == 0}.get(wanted)
+        if keep:
+            rows = [r for r in rows if keep(r)]
+        rows.sort(key=lambda r: ((r['usn'] or '').upper(), r['full_name']))
+
+        if p.get('export') == 'xlsx':
+            return self.workbook(scope, rows, total, semester, section, wanted)
+        return Response({'scope': scope, 'total_challenges': total, 'counts': counts, 'students': rows})
+
+    def workbook(self, scope, rows, total, semester, section, wanted):
+        from django.conf import settings
+        from django.http import HttpResponse
+        from openpyxl import Workbook
+        from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+        from openpyxl.utils import get_column_letter
+
+        single = scope['kind'] == 'challenge'
+        columns = (['Sl. No.', 'USN', 'Name', 'Semester', 'Division', 'Status', 'Submissions', 'Last Submitted'] if single else
+                   ['Sl. No.', 'USN', 'Name', 'Semester', 'Division', 'Challenges Solved', 'Challenges Attempted',
+                    'Total Challenges', 'Submissions', 'Status', 'Last Submitted'])
+        widths = [8, 18, 30, 10, 10, 24, 13, 20] if single else [8, 18, 30, 10, 10, 13, 13, 13, 13, 24, 20]
+        last = get_column_letter(len(columns))
+        wb = Workbook()
+        ws = wb.active
+        ws.title = 'Students'
+        centre = Alignment(horizontal='center', vertical='center', wrap_text=True)
+
+        def heading(row, text, size, bold=True):
+            ws.merge_cells(f'A{row}:{last}{row}')
+            cell = ws.cell(row=row, column=1, value=text)
+            cell.font, cell.alignment = Font(size=size, bold=bold), centre
+            ws.row_dimensions[row].height = size + 10
+
+        group = {'submitted': 'Students who submitted', 'solved': 'Students who solved', 'completed': 'Students who completed',
+                 'not_submitted': 'Students who have not submitted'}.get(wanted, 'All students')
+        heading(1, settings.COLLEGE_NAME, 16)
+        heading(2, settings.DEPARTMENT_NAME, 13)
+        heading(3, (f'Coding Challenge: {scope["title"]}' + (f'  (Topic: {scope["topic"]})' if scope['topic'] else ''))
+                if single else f'Topic: {scope["title"]}  ({total} coding challenges)', 13)
+        heading(4, f'{"Semester " + semester if semester else "All semesters"}    |    '
+                   f'{"Division " + section if section else "All divisions"}    |    {group}: {len(rows)}', 11)
+        heading(5, f'Generated on {timezone.localtime().strftime("%d-%m-%Y %H:%M")}', 10, bold=False)
+
+        head = 7
+        thin = Side(style='thin', color='999999')
+        border = Border(left=thin, right=thin, top=thin, bottom=thin)
+        for col, title in enumerate(columns, start=1):
+            cell = ws.cell(row=head, column=col, value=title)
+            cell.font, cell.alignment, cell.border = Font(bold=True), centre, border
+            cell.fill = PatternFill('solid', fgColor='E5E7EB')
+        ws.row_dimensions[head].height = 30
+        colours = {'completed': '15803D', 'solved': '1D4ED8', 'attempted': 'B45309', 'not_submitted': 'B91C1C'}
+        for n, r in enumerate(rows, start=1):
+            when = timezone.localtime(r['last_submitted_at']).strftime('%d-%m-%Y %H:%M') if r['last_submitted_at'] else ''
+            label = ({'completed': 'Solved', 'attempted': 'Submitted, not solved', 'not_submitted': 'Not submitted'}[r['status']]
+                     if single else self.STATUS_LABEL[r['status']])
+            values = ([n, r['usn'] or '', r['full_name'], r['semester'], r['section'], label, r['submissions'], when] if single else
+                      [n, r['usn'] or '', r['full_name'], r['semester'], r['section'], r['solved'], r['attempted'], r['total'],
+                       r['submissions'], label, when])
+            for col, value in enumerate(values, start=1):
+                cell = ws.cell(row=head + n, column=col, value=value)
+                cell.border = border
+                cell.alignment = Alignment(horizontal='left' if col in (2, 3) else 'center', vertical='center')
+                if value == label and col > 3:
+                    cell.font = Font(bold=True, color=colours[r['status']])
+        if not rows:
+            ws.merge_cells(f'A{head + 1}:{last}{head + 1}')
+            ws.cell(row=head + 1, column=1, value='No students match this selection.').alignment = centre
+        for col, width in enumerate(widths, start=1):
+            ws.column_dimensions[get_column_letter(col)].width = width
+        ws.freeze_panes = ws.cell(row=head + 1, column=1)
+        ws.print_title_rows = f'{head}:{head}'
+        ws.page_setup.orientation = 'landscape'
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.page_setup.fitToHeight = 0
+
+        name = ''.join(ch if ch.isalnum() else '_' for ch in scope['title'])[:50].strip('_') or 'topic'
+        resp = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        resp['Content-Disposition'] = f'attachment; filename="{name}_students.xlsx"'
+        wb.save(resp)
+        return resp
+
+
 # ---- Student --------------------------------------------------------------------------------
 class StudentDashboardView(APIView):
     permission_classes = [IsStudent]

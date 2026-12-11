@@ -582,6 +582,28 @@ class ExamTests(Base):
         only_a = f.get('/api/analytics/faculty/topic-progress/?section=A&semester=3').json()
         self.assertEqual((only_a['total_students'], only_a['topics'][0]['students_submitted']), (1, 1))
         self.assertEqual(self.client_for(self.student).get('/api/analytics/faculty/topic-progress/').status_code, 403)
+        # Who submitted: per-student rows for a topic and for one challenge, with status filters and Excel export.
+        self.other.section = 'A'; self.other.save()
+        url = '/api/analytics/faculty/topic-progress/students/'
+        topic_rows = f.get(url, {'topic': self.topic.id}).json()
+        self.assertEqual((topic_rows['total_challenges'], topic_rows['counts']), (2, {'all': 2, 'submitted': 2, 'solved': 1, 'completed': 1, 'not_submitted': 0}))
+        self.assertEqual([(r['usn'], r['solved'], r['attempted'], r['status']) for r in topic_rows['students']],
+                         [('USN1', 2, 2, 'completed'), ('USN2', 0, 1, 'attempted')])
+        self.assertEqual([r['usn'] for r in f.get(url, {'topic': self.topic.id, 'status': 'solved'}).json()['students']], ['USN1'])
+        one = f.get(url, {'question': second.id}).json()
+        self.assertEqual({r['usn']: r['status'] for r in one['students']}, {'USN1': 'completed', 'USN2': 'not_submitted'})
+        self.assertEqual([r['usn'] for r in f.get(url, {'question': second.id, 'status': 'not_submitted'}).json()['students']], ['USN2'])
+        self.assertEqual(f.get(url, {'topic': arrays.id, 'status': 'submitted'}).json()['students'], [])
+        import io
+        from openpyxl import load_workbook
+        sheet = f.get(url, {'topic': self.topic.id, 'section': 'A', 'export': 'xlsx'})
+        self.assertIn('spreadsheetml', sheet['Content-Type'])
+        ws = load_workbook(io.BytesIO(sheet.content)).active
+        self.assertEqual((ws['A1'].value, ws['A3'].value), ('KLE Technological University', 'Topic: Loops  (2 coding challenges)'))
+        self.assertIn('Division A', ws['A4'].value)
+        self.assertEqual([ws.cell(row=7, column=c_).value for c_ in (2, 3, 6)], ['USN', 'Name', 'Challenges Solved'])
+        self.assertEqual([ws.cell(row=8, column=c_).value for c_ in (2, 6, 10)], ['USN1', 2, 'Completed'])
+        self.assertEqual(self.client_for(self.student).get(url, {'topic': self.topic.id}).status_code, 403)
 
     def test_dashboards_reflect_database_state(self):
         Submission.objects.create(student=self.student, question=self.problem, code='x', status='Accepted', passed_count=3, total_count=3)
