@@ -267,6 +267,25 @@ class JudgeTests(Base):
         listed = self.client_for(self.student).get('/api/questions/problems/', {'search': 'Increment'}).json()['results']
         self.assertEqual({p['topic']['title'] for p in listed}, {'Operators'})
 
+    def test_inputs_and_casting_starter_problems(self):
+        from learning.models import Topic as T
+        from questions import starter_inputs_casting as st
+        parent = T.objects.create(title='Basic Java Programs', is_published=True)
+        old = T.objects.create(title='Reading Input', parent=parent, is_published=True)
+        total = sum(len(problems) for _, problems in st.GROUPS)
+        self.assertEqual(st.install(Question, Case, T, self.faculty), total)
+        self.assertEqual(st.install(Question, Case, T, self.faculty), 0)                  # safe to run twice
+        old.refresh_from_db()
+        self.assertEqual((old.title, old.parent_id), ('Reading User Inputs', parent.id))  # renamed in place, not duplicated
+        self.assertEqual(T.objects.filter(title__in=['Reading Input', 'Reading User Inputs']).count(), 1)
+        self.assertEqual(Question.objects.filter(topic=old).count(), len(st.INPUT_PROBLEMS))
+        self.assertEqual(Question.objects.filter(topic__title='Type Casting').count(), len(st.CASTING_PROBLEMS))
+        byte = Question.objects.get(title='Narrowing an Int to a Byte')
+        self.assertEqual((byte.sample_input, byte.sample_output), ('130', '-126'))
+        trunc = Question.objects.get(title='Double to Int: Truncation')
+        self.assertTrue(trunc.test_cases.filter(input_data='-4.7', expected_output='-4', is_hidden=True).exists())
+        self.assertTrue(all(q.test_cases.filter(is_hidden=True).exists() and q.sample_output for q in Question.objects.filter(topic__in=[old])))
+
     def test_output_normalisation_rules(self):
         self.assertTrue(judge.outputs_match('a  \r\nb\r\n\r\n', 'a\nb'))
         self.assertFalse(judge.outputs_match(' a', 'a'))

@@ -262,7 +262,7 @@ class Command(BaseCommand):
                 topics[title].prerequisites.add(prev)
             prev = topics[title]
 
-        sub, _ = Topic.objects.get_or_create(title='Reading Input', parent=topics['Basic Java Programs'], defaults=dict(
+        sub, _ = Topic.objects.get_or_create(title='Reading User Inputs', parent=topics['Basic Java Programs'], defaults=dict(
             description='Reading values from standard input with Scanner.', difficulty='Beginner', order=1,
             estimated_minutes=20, is_published=True, created_by=faculty, objectives=['Read numbers and text with Scanner']))
 
@@ -299,6 +299,9 @@ class Command(BaseCommand):
         # Operators topic: arithmetic, modulus, compound assignment, pre / post increment and decrement.
         from questions import starter_operators
         starter_operators.install(Question, TestCase, Topic, faculty)
+        # Reading User Inputs and Type Casting challenges.
+        from questions import starter_inputs_casting
+        starter_inputs_casting.install(Question, TestCase, Topic, faculty)
 
         mcqs = []
         for topic, statement, snippet, options, correct, explanation in MCQS:
