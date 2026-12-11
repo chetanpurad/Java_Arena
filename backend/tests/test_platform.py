@@ -249,6 +249,24 @@ class LearningTests(Base):
 
 
 class JudgeTests(Base):
+    def test_operator_starter_problems_are_consistent(self):
+        from learning.models import Topic as T
+        from questions import starter_operators as ops
+        built = {p['title']: p for p in ops.build()}
+        self.assertEqual(built['Arithmetic Operators']['sample_output'], '22\n12\n85\n3\n2')
+        self.assertIn(('-17 5', '-12\n-22\n-85\n-3\n-2', True), built['Arithmetic Operators']['cases'])     # Java division / remainder signs
+        self.assertEqual(built['Post-Increment and Pre-Increment']['sample_output'], '5\n7\n7')
+        self.assertEqual(built['Post-Decrement and Pre-Decrement']['sample_output'], '10\n8\n8')
+        self.assertEqual(built['Increment Inside an Expression']['sample_output'], '8\n5')
+        self.assertEqual(built['Mixed Increment and Decrement']['sample_output'], '15\n2\n3')
+        self.assertEqual(built['Compound Assignment Operators']['sample_output'], '0')
+        self.assertEqual(built['Seconds to Hours, Minutes, Seconds']['sample_output'], '1 2 5')
+        self.assertTrue(all(any(not hidden for _, _, hidden in p['cases']) and any(hidden for _, _, hidden in p['cases']) for p in built.values()))
+        self.assertEqual(ops.install(Question, Case, T, self.faculty), len(built))
+        self.assertEqual(ops.install(Question, Case, T, self.faculty), 0)                 # safe to run twice
+        listed = self.client_for(self.student).get('/api/questions/problems/', {'search': 'Increment'}).json()['results']
+        self.assertEqual({p['topic']['title'] for p in listed}, {'Operators'})
+
     def test_output_normalisation_rules(self):
         self.assertTrue(judge.outputs_match('a  \r\nb\r\n\r\n', 'a\nb'))
         self.assertFalse(judge.outputs_match(' a', 'a'))

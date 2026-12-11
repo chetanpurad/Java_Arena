@@ -296,6 +296,10 @@ class Command(BaseCommand):
                 if starter or driver:
                     CodeTemplate.objects.create(question=q, language='java', starter_code=starter, driver_code=driver)
 
+        # Operators topic: arithmetic, modulus, compound assignment, pre / post increment and decrement.
+        from questions import starter_operators
+        starter_operators.install(Question, TestCase, Topic, faculty)
+
         mcqs = []
         for topic, statement, snippet, options, correct, explanation in MCQS:
             m, created = MCQQuestion.objects.get_or_create(statement=statement, defaults=dict(

@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/auth';
 import { cn, formatMemory, timeAgo } from '@/lib/utils';
 import { Alert, Button, Checkbox, ConfirmDialog, EmptyState, ErrorState, IconButton, Segmented, Select, Skeleton, Spinner, Tabs, Textarea } from '@/components/ui';
 import ResultPanel, { VerdictBadge, type ExecResult } from '@/components/ResultPanel';
+import Celebration from '@/components/Celebration';
 import type { CodeEditorHandle } from '@/components/CodeEditor';
 import ProblemDescription, { IOBlock, visibleCases, type ProblemDetail } from './ProblemDescription';
 
@@ -81,6 +82,7 @@ export default function Workspace() {
   const [execError, setExecError] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [pendingLoad, setPendingLoad] = useState<string | null>(null);
+  const [celebrate, setCelebrate] = useState<number | null>(null);
   const [split, setSplit] = useState(32);      // the editor gets about two thirds of the width
   const editorRef = useRef<CodeEditorHandle>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -119,7 +121,7 @@ export default function Workspace() {
     mutationFn: () => api.post<ExecResult>('/api/submissions/submit/', { question: problemId, code }),
     onSuccess: (d) => {
       finish(d, true);
-      if (d.status === 'Accepted') toast.success('Accepted - all test cases passed');
+      if (d.status === 'Accepted') setCelebrate(d.total_count ?? 0);      // congratulations + confetti
       else toast.error(`${d.status} - ${d.passed_count ?? 0}/${d.total_count ?? 0} test cases passed`);
       for (const key of ['problem', 'problems', 'my-submissions', 'student-dashboard', 'syllabus', 'topic']) qc.invalidateQueries({ queryKey: [key] });
     },
@@ -233,6 +235,10 @@ export default function Workspace() {
         </section>
       </div>
 
+      <Celebration open={celebrate !== null} onClose={() => setCelebrate(null)}
+        message={<>Your solution to <strong className="text-fg">{p.title}</strong> passed all {celebrate} test cases, including the hidden ones.</>}
+        actionLabel="Keep going"
+        secondary={<Button size="lg" onClick={() => navigate('/student/challenges')}>More challenges</Button>} />
       <ConfirmDialog open={confirmReset} onClose={() => setConfirmReset(false)} danger title="Reset your code?"
         description="Your current code for this problem will be replaced with the starter code." confirmLabel="Reset code"
         onConfirm={() => { setCode(p.starter_code); setConfirmReset(false); toast.success('Code reset to the starter template'); }} />

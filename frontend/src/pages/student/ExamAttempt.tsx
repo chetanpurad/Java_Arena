@@ -22,6 +22,7 @@ import { Alert, Badge, Button, Card, Checkbox, ConfirmDialog, ErrorState, IconBu
 import { Logo } from '@/components/AppShell';
 import { CodeBlockView, Prose } from '@/components/RichText';
 import ResultPanel, { type ExecResult } from '@/components/ResultPanel';
+import Celebration from '@/components/Celebration';
 import type { CodeEditorHandle } from '@/components/CodeEditor';
 import ProblemDescription, { type ProblemDetail } from './ProblemDescription';
 import { execErrorText } from './Workspace';
@@ -119,6 +120,7 @@ export default function ExamAttempt() {
   const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement);
   const [violations, setViolations] = useState(0);
   const [duplicateTab, setDuplicateTab] = useState(false);
+  const [celebrate, setCelebrate] = useState<number | null>(null);
   const armed = useRef(false);            // proctoring starts once the student has entered the examination
   const lastMinor = useRef<Record<string, number>>({});
 
@@ -386,6 +388,8 @@ export default function ExamAttempt() {
   const reviewCount = questions.filter((x) => answers[x.id].marked_for_review).length;
   const left = remaining ?? 0;
   const gated = needFullscreen && !isFullscreen;
+  // Coding questions get the whole width: the question list moves behind the grid button.
+  const wide = q.type === 'coding';
 
   const goTo = (i: number) => {
     if (dirty.current.has(q.id)) save(q.id);      // save immediately when leaving a question
@@ -410,6 +414,7 @@ export default function ExamAttempt() {
       const res = await api.post<ExecResult>(`/api/exams/attempts/${attemptId}/run/`,
         { exam_question: q.id, code: a.code, ...(useCustom ? { custom_input: customInput } : {}) });
       setResults((r) => ({ ...r, [q.id]: res }));
+      if (!useCustom && res.status === 'Accepted') setCelebrate(res.total_count ?? 0);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) { toast.info('Time is up. Submitting your examination.'); finalize(); }
       else setRunError((er) => ({ ...er, [q.id]: execErrorText(e) }));
@@ -484,7 +489,7 @@ export default function ExamAttempt() {
             left < 60 ? 'border-danger/40 bg-danger-soft text-danger' : left < 300 ? 'border-warning/40 bg-warning-soft text-warning' : 'border-strong bg-subtle')}>
           <Timer className="h-4 w-4" />{formatClock(left)}
         </span>
-        <IconButton icon={LayoutGrid} label="Question navigator" className="lg:hidden" onClick={() => setNavOpen(true)} />
+        <IconButton icon={LayoutGrid} label="Question navigator" className={wide ? '' : 'lg:hidden'} onClick={() => setNavOpen(true)} />
         <Button variant="accent" size="sm" icon={Send} onClick={() => setConfirm(true)} disabled={submitting}>Submit</Button>
       </header>
 
@@ -517,9 +522,9 @@ export default function ExamAttempt() {
         </div>
       ) : (
       <div className="flex min-h-0 flex-1 select-none">
-        <aside className="hidden w-64 shrink-0 border-r bg-surface lg:block">{navigator_}</aside>
+        <aside className={cn('hidden w-64 shrink-0 border-r bg-surface', !wide && 'lg:block')}>{navigator_}</aside>
         {navOpen && (
-          <div className="fixed inset-0 z-40 lg:hidden">
+          <div className={cn('fixed inset-0 z-40', !wide && 'lg:hidden')}>
             <div className="absolute inset-0 animate-fade-in bg-black/50" onClick={() => setNavOpen(false)} />
             <aside className="absolute inset-y-0 right-0 w-72 max-w-[85vw] border-l bg-surface shadow-pop">
               <IconButton icon={X} label="Close" className="absolute right-2 top-3 z-10" onClick={() => setNavOpen(false)} />
@@ -569,7 +574,7 @@ export default function ExamAttempt() {
               </div>
             ) : q.coding ? (
               <div className="flex h-full min-h-[36rem] flex-col lg:flex-row" key={q.id}>
-                <section className="overflow-y-auto border-b bg-surface p-5 lg:w-[42%] lg:border-b-0 lg:border-r">
+                <section className="overflow-y-auto border-b bg-surface p-5 lg:w-[30%] lg:border-b-0 lg:border-r">
                   <ProblemDescription problem={q.coding} />
                 </section>
                 <section className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -581,13 +586,13 @@ export default function ExamAttempt() {
                       <Button size="sm" icon={Play} onClick={runCode} loading={running}>Run Code</Button>
                     </div>
                   </div>
-                  <div className="min-h-[16rem] flex-1 bg-editor">
+                  <div className="min-h-[20rem] flex-1 bg-editor">
                     <Suspense fallback={<div className="grid h-full place-items-center"><Spinner className="h-5 w-5" /></div>}>
-                      <CodeEditor ref={editorRef} value={a.code} onChange={(code) => update(q.id, { code }, 1500)} onRun={runCode} blockPaste
+                      <CodeEditor ref={editorRef} value={a.code} onChange={(code) => update(q.id, { code }, 1500)} onRun={runCode} fontSize={16} blockPaste
                         onBlockedPaste={() => toast.warning('Pasting is disabled during the examination.')} />
                     </Suspense>
                   </div>
-                  <div className="flex h-[38%] min-h-[11rem] shrink-0 flex-col border-t bg-surface">
+                  <div className="flex h-[30%] min-h-[10rem] shrink-0 flex-col border-t bg-surface">
                     <Tabs className="shrink-0 px-3" value={codeTab} onChange={setCodeTab} tabs={[{ value: 'output', label: 'Output' }, { value: 'input', label: 'Custom input' }]} />
                     <div className="min-h-0 flex-1 overflow-y-auto">
                       {codeTab === 'input' ? (
@@ -615,6 +620,8 @@ export default function ExamAttempt() {
       </div>
       )}
 
+      <Celebration open={celebrate !== null} onClose={() => setCelebrate(null)} title="Well done!" actionLabel="Continue"
+        message={<>Your code passed all {celebrate} sample test case{celebrate === 1 ? '' : 's'}. It is saved, and the hidden test cases are checked when you submit the examination.</>} />
       <ConfirmDialog open={confirm} onClose={() => !submitting && setConfirm(false)} onConfirm={submitNow} loading={submitting}
         title="Submit examination?" confirmLabel="Submit examination"
         description={<>
