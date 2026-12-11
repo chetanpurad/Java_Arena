@@ -11,7 +11,7 @@ import {
   SkeletonRows, Table, Td, Th, Tr,
 } from '@/components/ui';
 import {
-  BankTabs, DIFFICULTIES, InUseDialog, keys, LeaderboardCard, percent, useDebounced, useTopicOptions, type CodingProblem,
+  BankTabs, DIFFICULTIES, InUseDialog, keys, useDebounced, useTopicOptions, type CodingProblem,
 } from './assess/shared';
 
 const PAGE_SIZE = 25;
@@ -48,7 +48,7 @@ export default function Problems() {
 
   const remove = useMutation({
     mutationFn: (p: CodingProblem) => api.delete(`/api/questions/faculty/coding/${p.id}/`),
-    onSuccess: () => { toast.success('Problem deleted'); setToDelete(null); refresh(); qc.invalidateQueries({ queryKey: keys.leaderboard }); },
+    onSuccess: () => { toast.success('Problem deleted'); setToDelete(null); refresh(); },
     onError: (e, p) => {
       setToDelete(null);
       if (e instanceof ApiError && e.status === 409) setInUse({ problem: p, message: e.message });
@@ -110,14 +110,12 @@ export default function Problems() {
               <Table>
                 <thead>
                   <tr>
-                    <Th>Problem</Th><Th>Topic</Th><Th>Difficulty</Th><Th className="text-right">Marks</Th><Th>Test cases</Th>
-                    <Th>Submissions</Th><Th>Type</Th><Th>Status</Th><Th className="text-right">Actions</Th>
+                    <Th>Problem</Th><Th>Topic</Th><Th>Difficulty</Th><Th>Test cases</Th>
+                    <Th>Type</Th><Th>Status</Th><Th className="text-right">Actions</Th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((p) => {
-                    const subs = p.stats.submissions ?? 0;
-                    const rate = percent(p.stats.accepted, subs);
                     return (
                       <Tr key={p.id}>
                         <Td className="max-w-xs">
@@ -125,18 +123,9 @@ export default function Problems() {
                         </Td>
                         <Td className="max-w-[11rem] truncate text-dim">{p.topic_title || '-'}</Td>
                         <Td><Badge tone={difficultyTone(p.difficulty)}>{p.difficulty}</Badge></Td>
-                        <Td className="tabular text-right">{p.marks}</Td>
                         <Td className="tabular whitespace-nowrap text-dim">
                           {p.stats.test_cases ?? p.test_cases.length} total
                           <span className="ml-2 inline-flex items-center gap-1 text-faint"><Lock className="h-3 w-3" />{p.stats.hidden ?? p.test_cases.filter((c) => c.is_hidden).length}</span>
-                        </Td>
-                        <Td className="min-w-[9rem]">
-                          {subs === 0 ? <span className="text-faint">None yet</span> : (
-                            <div>
-                              <div className="tabular mb-1 flex justify-between text-xs text-dim"><span>{subs} submitted</span><span>{rate}% accepted</span></div>
-                              <ProgressBar value={rate} tone="success" />
-                            </div>
-                          )}
                         </Td>
                         <Td className="whitespace-nowrap text-dim">{p.driver_code.trim() ? 'Function-style' : 'Full program'}</Td>
                         <Td>
@@ -163,7 +152,6 @@ export default function Problems() {
           </QueryState>
         </Card>
 
-        <LeaderboardCard limit={5} />
       </div>
 
       <ConfirmDialog open={!!toDelete} onClose={() => setToDelete(null)} onConfirm={() => toDelete && remove.mutate(toDelete)}

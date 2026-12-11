@@ -46,7 +46,7 @@ export default function QuestionBank() {
 
   const duplicate = useMutation({
     mutationFn: (m: Mcq) => api.post<Mcq>('/api/questions/faculty/mcq/', {
-      statement: m.statement, code_snippet: m.code_snippet, explanation: m.explanation, marks: m.marks, difficulty: m.difficulty,
+      statement: m.statement, code_snippet: m.code_snippet, explanation: m.explanation, difficulty: m.difficulty,
       topic: m.topic, allow_multiple: m.allow_multiple, is_active: m.is_active,
       options: m.options.map((o) => ({ text: o.text, is_correct: o.is_correct })),
     }),
@@ -71,7 +71,7 @@ export default function QuestionBank() {
     const rows = query.data ?? [];
     return {
       total: rows.length, active: rows.filter((r) => r.is_active).length,
-      multiple: rows.filter((r) => r.allow_multiple).length, marks: rows.reduce((s, r) => s + r.marks, 0),
+      multiple: rows.filter((r) => r.allow_multiple).length,
     };
   }, [query.data]);
 
@@ -114,12 +114,11 @@ export default function QuestionBank() {
               <span>{summary.active} active</span>
               <span>{summary.total - summary.active} inactive</span>
               <span>{summary.multiple} multiple-answer</span>
-              <span>{summary.marks} marks in total</span>
               {query.isFetching && <span className="text-faint">Updating...</span>}
             </div>
             <Table>
               <thead>
-                <tr><Th>Question</Th><Th>Topic</Th><Th>Difficulty</Th><Th>Type</Th><Th className="text-right">Marks</Th><Th className="text-right">Options</Th><Th>Status</Th><Th className="text-right">Actions</Th></tr>
+                <tr><Th>Question</Th><Th>Topic</Th><Th>Difficulty</Th><Th>Type</Th><Th className="text-right">Options</Th><Th>Status</Th><Th className="text-right">Actions</Th></tr>
               </thead>
               <tbody>
                 {rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((m) => (
@@ -133,7 +132,6 @@ export default function QuestionBank() {
                     <Td className="max-w-[12rem] truncate text-dim">{m.topic_title || '-'}</Td>
                     <Td><Badge tone={difficultyTone(m.difficulty)}>{m.difficulty}</Badge></Td>
                     <Td className="whitespace-nowrap text-dim">{m.allow_multiple ? 'Multiple answer' : 'Single answer'}</Td>
-                    <Td className="tabular text-right">{m.marks}</Td>
                     <Td className="tabular text-right text-dim">{m.options.length}</Td>
                     <Td><Badge tone={m.is_active ? 'success' : 'neutral'} dot>{m.is_active ? 'Active' : 'Inactive'}</Badge></Td>
                     <Td className="whitespace-nowrap text-right">

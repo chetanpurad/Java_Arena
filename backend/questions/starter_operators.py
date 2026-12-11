@@ -51,7 +51,7 @@ def _hms(s):
 
 PROBLEMS = [
     dict(
-        title='Arithmetic Operators', difficulty='Easy', marks=10,
+        title='Arithmetic Operators', difficulty='Easy',
         description='Read two integers `a` and `b`. Print the result of each arithmetic operator on its own line, in this order: '
                     '`a + b`, `a - b`, `a * b`, `a / b`, `a % b`.\n\nRemember that `/` between two `int` values is integer division.',
         input_format='One line with two space-separated integers `a` and `b`.',
@@ -64,7 +64,7 @@ PROBLEMS = [
                        '        System.out.println(a * b);\n        System.out.println(a / b);\n        System.out.println(a % b);'),
     ),
     dict(
-        title='Rectangle Area and Perimeter', difficulty='Easy', marks=10,
+        title='Rectangle Area and Perimeter', difficulty='Easy',
         description='Read the length `l` and breadth `b` of a rectangle. Print its area on the first line and its perimeter on the second line.',
         input_format='One line with two space-separated integers `l` and `b`.',
         output_format='Line 1: the area. Line 2: the perimeter.',
@@ -75,7 +75,7 @@ PROBLEMS = [
         solution=_wrap('        int l = sc.nextInt(), b = sc.nextInt();\n        System.out.println(l * b);\n        System.out.println(2 * (l + b));'),
     ),
     dict(
-        title='Last Digit and the Rest', difficulty='Easy', marks=10,
+        title='Last Digit and the Rest', difficulty='Easy',
         description='Read a non-negative integer `n`. Using the `%` and `/` operators, print the last digit of `n` on the first line and the '
                     'number that remains after removing the last digit on the second line.',
         input_format='A single integer `n`.',
@@ -87,7 +87,7 @@ PROBLEMS = [
         solution=_wrap('        int n = sc.nextInt();\n        System.out.println(n % 10);\n        System.out.println(n / 10);'),
     ),
     dict(
-        title='Seconds to Hours, Minutes, Seconds', difficulty='Easy', marks=10,
+        title='Seconds to Hours, Minutes, Seconds', difficulty='Easy',
         description='Read a number of seconds `s`. Convert it to hours, minutes and seconds using `/` and `%`, and print the three values '
                     'separated by single spaces.',
         input_format='A single integer `s`.',
@@ -99,7 +99,7 @@ PROBLEMS = [
         solution=_wrap('        int s = sc.nextInt();\n        System.out.println((s / 3600) + " " + ((s % 3600) / 60) + " " + (s % 60));'),
     ),
     dict(
-        title='Swap Without a Third Variable', difficulty='Easy', marks=10,
+        title='Swap Without a Third Variable', difficulty='Easy',
         description='Read two integers `a` and `b`. Swap their values using only arithmetic operators (no third variable), then print `a` and `b` '
                     'separated by a space.',
         input_format='One line with two space-separated integers `a` and `b`.',
@@ -112,7 +112,7 @@ PROBLEMS = [
                        '        System.out.println(a + " " + b);'),
     ),
     dict(
-        title='Compound Assignment Operators', difficulty='Easy', marks=10,
+        title='Compound Assignment Operators', difficulty='Easy',
         description='Read an integer `x`. Apply these statements in order and print the final value of `x`:\n\n'
                     '`x += 5;`\n`x *= 2;`\n`x -= 3;`\n`x /= 4;`\n`x %= 3;`',
         input_format='A single integer `x`.',
@@ -124,7 +124,7 @@ PROBLEMS = [
         solution=_wrap('        int x = sc.nextInt();\n        x += 5;\n        x *= 2;\n        x -= 3;\n        x /= 4;\n        x %= 3;\n        System.out.println(x);'),
     ),
     dict(
-        title='Post-Increment and Pre-Increment', difficulty='Easy', marks=10,
+        title='Post-Increment and Pre-Increment', difficulty='Easy',
         description='Read an integer `x`. Run exactly these two statements:\n\n`int a = x++;`\n`int b = ++x;`\n\n'
                     'Print `a`, `b` and the final value of `x`, each on its own line.\n\n'
                     'Post-increment (`x++`) uses the old value and then adds 1. Pre-increment (`++x`) adds 1 first and then uses the new value.',
@@ -137,7 +137,7 @@ PROBLEMS = [
         solution=_wrap('        int x = sc.nextInt();\n        int a = x++;\n        int b = ++x;\n        System.out.println(a);\n        System.out.println(b);\n        System.out.println(x);'),
     ),
     dict(
-        title='Post-Decrement and Pre-Decrement', difficulty='Easy', marks=10,
+        title='Post-Decrement and Pre-Decrement', difficulty='Easy',
         description='Read an integer `x`. Run exactly these two statements:\n\n`int a = x--;`\n`int b = --x;`\n\n'
                     'Print `a`, `b` and the final value of `x`, each on its own line.',
         input_format='A single integer `x`.',
@@ -149,7 +149,7 @@ PROBLEMS = [
         solution=_wrap('        int x = sc.nextInt();\n        int a = x--;\n        int b = --x;\n        System.out.println(a);\n        System.out.println(b);\n        System.out.println(x);'),
     ),
     dict(
-        title='Increment Inside an Expression', difficulty='Medium', marks=15,
+        title='Increment Inside an Expression', difficulty='Medium',
         description='Read an integer `a`. Evaluate this statement exactly as written:\n\n`int r = a++ + ++a;`\n\n'
                     'Print `r` on the first line and the final value of `a` on the second line.\n\n'
                     'Java evaluates operands from left to right.',
@@ -162,7 +162,7 @@ PROBLEMS = [
         solution=_wrap('        int a = sc.nextInt();\n        int r = a++ + ++a;\n        System.out.println(r);\n        System.out.println(a);'),
     ),
     dict(
-        title='Mixed Increment and Decrement', difficulty='Hard', marks=20,
+        title='Mixed Increment and Decrement', difficulty='Hard',
         description='Read two integers `a` and `b`. Evaluate this statement exactly as written:\n\n`int r = ++a * b-- - a-- + --b;`\n\n'
                     'Print `r`, the final `a` and the final `b`, each on its own line.\n\n'
                     'Work from left to right, remembering operator precedence (`*` before `+` and `-`).',
@@ -185,7 +185,7 @@ def build():
         join = p.get('join', '\n')
         rendered = [(p['render_in'](*args), join.join(str(v) for v in p['solve'](*args))) for args in p['inputs']]
         out.append({
-            'title': p['title'], 'difficulty': p['difficulty'], 'marks': p['marks'], 'description': p['description'],
+            'title': p['title'], 'difficulty': p['difficulty'], 'description': p['description'],
             'input_format': p['input_format'], 'output_format': p['output_format'], 'constraints': p['constraints'],
             'sample_input': rendered[0][0], 'sample_output': rendered[0][1], 'sample_explanation': p['explanation'],
             'cases': [(i, o, n >= 1) for n, (i, o) in enumerate(rendered[1:])],
@@ -206,7 +206,7 @@ def install(Question, TestCase, Topic, owner):
         q = Question.objects.create(
             title=p['title'], description=p['description'], input_format=p['input_format'], output_format=p['output_format'],
             constraints=p['constraints'], sample_input=p['sample_input'], sample_output=p['sample_output'],
-            sample_explanation=p['sample_explanation'], difficulty=p['difficulty'], marks=p['marks'], topic=topic,
+            sample_explanation=p['sample_explanation'], difficulty=p['difficulty'], topic=topic,
             created_by=owner, time_limit_seconds=5, memory_limit_mb=256, is_active=True, in_library=True)
         TestCase.objects.bulk_create([TestCase(question=q, input_data=i, expected_output=o, is_hidden=h, order=n)
                                       for n, (i, o, h) in enumerate(p['cases'])])

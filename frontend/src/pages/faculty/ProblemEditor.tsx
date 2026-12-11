@@ -49,21 +49,21 @@ type TabKey = 'details' | 'sample' | 'code' | 'tests' | 'try';
 interface CaseRow { key: string; input_data: string; expected_output: string; is_hidden: boolean }
 interface FormState {
   title: string; description: string; input_format: string; output_format: string; constraints: string;
-  sample_input: string; sample_output: string; sample_explanation: string; difficulty: Difficulty; marks: string; topic: string;
+  sample_input: string; sample_output: string; sample_explanation: string; difficulty: Difficulty; topic: string;
   time_limit_seconds: string; memory_limit_mb: string; is_active: boolean; in_library: boolean;
   starter_code: string; function_style: boolean; driver_code: string; cases: CaseRow[];
 }
 
 const blank = (): FormState => ({
   title: '', description: '', input_format: '', output_format: '', constraints: '', sample_input: '', sample_output: '',
-  sample_explanation: '', difficulty: 'Easy', marks: '10', topic: '', time_limit_seconds: '5', memory_limit_mb: '256',
+  sample_explanation: '', difficulty: 'Easy', topic: '', time_limit_seconds: '5', memory_limit_mb: '256',
   is_active: false, in_library: true, starter_code: DEFAULT_STARTER, function_style: false, driver_code: '', cases: [],
 });
 
 const fromProblem = (p: CodingProblem): FormState => ({
   title: p.title, description: p.description, input_format: p.input_format, output_format: p.output_format, constraints: p.constraints,
   sample_input: p.sample_input, sample_output: p.sample_output, sample_explanation: p.sample_explanation, difficulty: p.difficulty,
-  marks: String(p.marks), topic: p.topic ? String(p.topic) : '', time_limit_seconds: String(p.time_limit_seconds),
+  topic: p.topic ? String(p.topic) : '', time_limit_seconds: String(p.time_limit_seconds),
   memory_limit_mb: String(p.memory_limit_mb), is_active: p.is_active, in_library: p.in_library, starter_code: p.starter_code,
   function_style: !!p.driver_code.trim(), driver_code: p.driver_code,
   cases: p.test_cases.map((c) => ({ key: newKey(), input_data: c.input_data, expected_output: c.expected_output, is_hidden: c.is_hidden })),
@@ -73,7 +73,7 @@ const snapshot = (f: FormState) => JSON.stringify({ ...f, cases: f.cases.map((c)
 
 /** Which tab holds each field, so validation can jump to the first problem. */
 const FIELD_TAB: Record<string, TabKey> = {
-  title: 'details', description: 'details', marks: 'details', time_limit_seconds: 'details', memory_limit_mb: 'details', topic: 'details',
+  title: 'details', description: 'details', time_limit_seconds: 'details', memory_limit_mb: 'details', topic: 'details',
   difficulty: 'details', input_format: 'details', output_format: 'details', constraints: 'details',
   sample_input: 'sample', sample_output: 'sample', sample_explanation: 'sample',
   starter_code: 'code', driver_code: 'code', test_cases: 'tests',
@@ -147,8 +147,6 @@ export default function ProblemEditor() {
     const er: Record<string, string> = {};
     if (!form.title.trim()) er.title = 'Enter a title.';
     if (!form.description.trim()) er.description = 'Enter the problem statement.';
-    const marks = Number(form.marks);
-    if (!Number.isInteger(marks) || marks < 1 || marks > 1000) er.marks = 'Marks must be a whole number of at least 1.';
     const tl = Number(form.time_limit_seconds);
     if (!Number.isInteger(tl) || tl < 1 || tl > 15) er.time_limit_seconds = 'Between 1 and 15 seconds.';
     const ml = Number(form.memory_limit_mb);
@@ -172,7 +170,7 @@ export default function ProblemEditor() {
         title: form.title.trim(), description: form.description.trim(), input_format: form.input_format.trim(),
         output_format: form.output_format.trim(), constraints: form.constraints.trim(), sample_input: form.sample_input,
         sample_output: form.sample_output, sample_explanation: form.sample_explanation.trim(), difficulty: form.difficulty,
-        marks: Number(form.marks), topic: form.topic ? Number(form.topic) : null, time_limit_seconds: Number(form.time_limit_seconds),
+        topic: form.topic ? Number(form.topic) : null, time_limit_seconds: Number(form.time_limit_seconds),
         memory_limit_mb: Number(form.memory_limit_mb), is_active: form.is_active, in_library: form.in_library,
         starter_code: form.starter_code, driver_code: driver,
         test_cases: form.cases.map((c) => ({ input_data: c.input_data, expected_output: c.expected_output, is_hidden: c.is_hidden })),
@@ -269,9 +267,6 @@ export default function ProblemEditor() {
               <div className="space-y-4 p-5">
                 <Field label="Difficulty">
                   <Select value={form.difficulty} onChange={text('difficulty')}>{DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}</Select>
-                </Field>
-                <Field label="Marks" required error={errors.marks}>
-                  <Input type="number" min={1} value={form.marks} onChange={text('marks')} invalid={!!errors.marks} />
                 </Field>
                 <Field label="Java topic" error={errors.topic}>
                   <Select value={form.topic} onChange={text('topic')}>
@@ -449,7 +444,7 @@ export default function ProblemEditor() {
 
       <Modal open={preview} onClose={() => setPreview(false)} size="xl"
         title={<span className="flex flex-wrap items-center gap-2">{form.title || 'Untitled problem'}
-          <Badge tone={difficultyTone(form.difficulty)}>{form.difficulty}</Badge><Badge>{form.marks || 0} marks</Badge></span>}
+          <Badge tone={difficultyTone(form.difficulty)}>{form.difficulty}</Badge></span>}
         description="This is what a student sees. Hidden test cases and driver code are never included."
         footer={<Button onClick={() => setPreview(false)}>Close preview</Button>}>
         <ProblemStudentView problem={{

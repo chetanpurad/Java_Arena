@@ -39,10 +39,11 @@ Topics categorise coding challenges and MCQs. (Lessons, materials and learning p
 | GET | `/faculty/topics/` | F | tree: `[{id, parent, title, difficulty, order, is_published, problem_count, mcq_count, subtopics: [same shape]}]` |
 
 ## Question bank (`/api/questions`)
-`CodingProblem (faculty) = {id, title, description, input_format, output_format, constraints, sample_input, sample_output, sample_explanation, difficulty: 'Easy'|'Medium'|'Hard', marks, topic: id|null, topic_title, time_limit_seconds (1-15), memory_limit_mb (64-512), is_active, in_library, starter_code, driver_code, test_cases: [{id, input_data, expected_output, is_hidden}], created_by_name, created_at, updated_at, stats: {test_cases, hidden, submissions, accepted}}`
+`CodingProblem (faculty) = {id, title, description, input_format, output_format, constraints, sample_input, sample_output, sample_explanation, difficulty: 'Easy'|'Medium'|'Hard', topic: id|null, topic_title, time_limit_seconds (1-15), memory_limit_mb (64-512), is_active, in_library, starter_code, driver_code, test_cases: [{id, input_data, expected_output, is_hidden}], created_by_name, created_at, updated_at, stats: {test_cases, hidden}}`
+Questions carry no marks of their own. Marks are given per examination (`questions: [{type, id, marks}]`, required for every question).
 `driver_code` is optional hidden code containing the marker `{{USER_CODE}}`; when present the student edits only `starter_code` (function-style problem).
-`MCQ (faculty) = {id, statement, code_snippet, explanation, marks, difficulty, topic, topic_title, allow_multiple, is_active, options: [{id, text, is_correct}], created_at}`
-`ProblemBrief (student) = {id, title, difficulty, marks, topic: {id,title}|null, problem_type: 'program'|'function', status: 'solved'|'attempted'|'unsolved'}`
+`MCQ (faculty) = {id, statement, code_snippet, explanation, difficulty, topic, topic_title, allow_multiple, is_active, options: [{id, text, is_correct}], created_at}`
+`ProblemBrief (student) = {id, title, difficulty, topic: {id,title}|null, problem_type: 'program'|'function', status: 'solved'|'attempted'|'unsolved'}`
 `ProblemDetail (student) = ProblemBrief + {description, input_format, output_format, constraints, sample_input, sample_output, sample_explanation, time_limit_seconds, memory_limit_mb, starter_code, public_test_cases: [{input, expected}], hidden_test_case_count}`
 
 | Method | Path | Role | Notes |
@@ -72,7 +73,6 @@ A 503 with `{detail}` means the execution service is unavailable.
 | GET | `/faculty/` | F | `?student=&question=&status=&limit=` -> `[SubmissionBrief + {student: {id, full_name, usn}}]` |
 | POST | `/faculty/test-run/` | F | `{code, driver_code?, time_limit_seconds?, memory_limit_mb?, test_cases: [{input_data, expected_output, is_hidden}]}` -> JudgeResult (draft test run, not stored) |
 | GET | `/faculty/runner-health/` | F | `{ok, docker, languages, max_concurrency, error?}` |
-| GET | `/faculty/leaderboard/` | F | `?question=` -> `{scope, rows: [{rank, student_id, student, usn, semester, section, solved_count, last_solved_at}]}`; `?export=xlsx` downloads a spreadsheet |
 
 ## Examinations (`/api/exams`)
 `ExamBrief = {id, title, instructions, semester: number|null, section, start_at, end_at, duration_minutes, total_marks, passing_marks, max_attempts, negative_marks, kind: 'mcq'|'coding'|'mixed'|'empty', phase: 'draft'|'upcoming'|'active'|'completed', question_count}`

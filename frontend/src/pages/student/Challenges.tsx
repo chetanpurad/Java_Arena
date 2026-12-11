@@ -12,7 +12,7 @@ import { Page } from '@/components/AppShell';
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, ProgressBar, SearchInput, Select, Skeleton } from '@/components/ui';
 
 interface Problem {
-  id: number; title: string; difficulty: 'Easy' | 'Medium' | 'Hard'; marks: number;
+  id: number; title: string; difficulty: 'Easy' | 'Medium' | 'Hard';
   topic: { id: number; title: string } | null;
   problem_type: 'program' | 'function'; status: 'solved' | 'attempted' | 'unsolved';
 }
@@ -162,7 +162,6 @@ export default function Challenges() {
                                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.title}</span>
                                 {p.problem_type === 'function' && <Badge tone="info" className="hidden sm:inline-flex">Method</Badge>}
                                 <Badge tone={difficultyTone(p.difficulty)}>{p.difficulty}</Badge>
-                                <span className="tabular hidden w-16 shrink-0 text-right text-xs text-dim sm:block">{p.marks} marks</span>
                                 <span className={cn('hidden w-20 shrink-0 text-right text-xs font-medium md:block',
                                   p.status === 'solved' ? 'text-success' : p.status === 'attempted' ? 'text-warning' : 'text-accent-text')}>
                                   {p.status === 'solved' ? 'Solved' : p.status === 'attempted' ? 'Try again' : 'Solve'}

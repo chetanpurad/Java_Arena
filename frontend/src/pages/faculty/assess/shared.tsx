@@ -21,7 +21,7 @@ export interface TopicOption { id: number; label: string }
 
 export interface McqOption { id?: number; text: string; is_correct: boolean }
 export interface Mcq {
-  id: number; statement: string; code_snippet: string; explanation: string; marks: number; difficulty: Difficulty;
+  id: number; statement: string; code_snippet: string; explanation: string; difficulty: Difficulty;
   topic: number | null; topic_title: string | null; allow_multiple: boolean; is_active: boolean; options: McqOption[]; created_at: string;
 }
 
@@ -29,7 +29,7 @@ export interface TestCase { id?: number; input_data: string; expected_output: st
 export interface ProblemStats { test_cases: number | null; hidden: number | null; submissions: number | null; accepted: number | null }
 export interface CodingProblem {
   id: number; title: string; description: string; input_format: string; output_format: string; constraints: string;
-  sample_input: string; sample_output: string; sample_explanation: string; difficulty: Difficulty; marks: number;
+  sample_input: string; sample_output: string; sample_explanation: string; difficulty: Difficulty;
   topic: number | null; topic_title: string | null; time_limit_seconds: number; memory_limit_mb: number;
   is_active: boolean; in_library: boolean; starter_code: string; driver_code: string; test_cases: TestCase[];
   created_by_name: string; created_at: string; updated_at: string; stats: ProblemStats;
@@ -74,7 +74,6 @@ export const keys = {
   examPreview: (id: string | number) => ['faculty', 'exams', 'preview', String(id)] as const,
   examResults: (id: string | number) => ['faculty', 'exams', 'results', String(id)] as const,
   attempt: (id: string | number) => ['faculty', 'exams', 'attempt', String(id)] as const,
-  leaderboard: ['faculty', 'leaderboard'] as const,
   analytics: ['faculty', 'analytics-overview'] as const,
 };
 
@@ -259,61 +258,3 @@ export function ProblemStudentView({ problem }: { problem: StudentProblemView })
   );
 }
 
-// ---- Practice leaderboard ---------------------------------------------------------------
-export interface LeaderboardRow {
-  rank: number; student_id: number; student: string; usn: string | null; semester: number | null; section: string;
-  solved_count: number; last_solved_at: string;
-}
-
-export function LeaderboardCard({ limit = 10 }: { limit?: number }) {
-  const [exporting, setExporting] = useState(false);
-  const [all, setAll] = useState(false);
-  const query = useQuery({
-    queryKey: keys.leaderboard,
-    queryFn: () => api.get<{ scope: string; rows: LeaderboardRow[] }>('/api/submissions/faculty/leaderboard/'),
-  });
-  const exportXlsx = async () => {
-    setExporting(true);
-    try {
-      await download('/api/submissions/faculty/leaderboard/?export=xlsx', 'javaarena_leaderboard.xlsx');
-      toast.success('Leaderboard exported');
-    } catch (e) {
-      toast.error(errorMessage(e));
-    } finally {
-      setExporting(false);
-    }
-  };
-  const total = query.data?.rows.length ?? 0;
-  return (
-    <Card className="overflow-hidden">
-      <CardHeader title="Practice leaderboard" description="Students ranked by distinct practice problems solved. Ties go to whoever got there first."
-        action={<Button size="sm" icon={Download} onClick={exportXlsx} loading={exporting} disabled={!total}>Export .xlsx</Button>} />
-      <QueryState query={query} skeleton={<SkeletonRows rows={5} />}>
-        {(data) => data.rows.length === 0
-          ? <EmptyState icon={Trophy} title="No solved problems yet" description="Students appear here as soon as they get a practice submission accepted." />
-          : (<>
-            <Table>
-              <thead><tr><Th className="w-16">Rank</Th><Th>Student</Th><Th>USN</Th><Th>Sem / Sec</Th><Th className="text-right">Solved</Th><Th className="text-right">Last solved</Th></tr></thead>
-              <tbody>
-                {(all ? data.rows : data.rows.slice(0, limit)).map((r) => (
-                  <Tr key={r.student_id}>
-                    <Td className="tabular font-medium">{r.rank <= 3 ? <Badge tone={r.rank === 1 ? 'accent' : 'neutral'}>#{r.rank}</Badge> : <span className="pl-2 text-dim">{r.rank}</span>}</Td>
-                    <Td><Link to={`/faculty/students/${r.student_id}`} className="font-medium hover:text-accent-text hover:underline">{r.student}</Link></Td>
-                    <Td className="tabular text-dim">{r.usn || '-'}</Td>
-                    <Td className="tabular text-dim">{r.semester ?? '-'} / {r.section || '-'}</Td>
-                    <Td className="tabular text-right font-medium">{num(r.solved_count)}</Td>
-                    <Td className="whitespace-nowrap text-right text-dim">{formatDate(r.last_solved_at)}</Td>
-                  </Tr>
-                ))}
-              </tbody>
-            </Table>
-            {data.rows.length > limit && (
-              <div className="border-t px-5 py-2.5 text-center">
-                <Button variant="ghost" size="sm" onClick={() => setAll((v) => !v)}>{all ? 'Show top students only' : `Show all ${data.rows.length} students`}</Button>
-              </div>
-            )}
-          </>)}
-      </QueryState>
-    </Card>
-  );
-}

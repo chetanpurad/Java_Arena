@@ -131,7 +131,10 @@ def _write_questions(exam, items):
         obj = model.objects.filter(pk=qid).first()
         if obj is None:
             raise ValidationError({'questions': 'A selected question no longer exists.'})
-        marks = _dec(item.get('marks', obj.marks), 'questions', Decimal('0.25'))
+        # Marks live only on the examination: every selected question must be given marks here.
+        if item.get('marks') in (None, ''):
+            raise ValidationError({'questions': 'Enter the marks for every selected question.'})
+        marks = _dec(item['marks'], 'questions', Decimal('0.25'))
         rows.append(ExamQuestion(exam=exam, order=i, marks=marks, **{kind: obj}))
     exam.exam_questions.all().delete()
     ExamQuestion.objects.bulk_create(rows)

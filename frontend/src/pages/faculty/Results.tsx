@@ -9,7 +9,7 @@ import { Page } from '@/components/AppShell';
 import {
   Avatar, Badge, Button, Card, CardHeader, EmptyState, PageHeader, Pagination, QueryState, SearchInput, SkeletonRows, Table, Tabs, Td, Th, Tr,
 } from '@/components/ui';
-import { audienceLabel, keys, KindBadge, LeaderboardCard, PhaseBadge, useDebounced, type ExamListRow, type Paged } from './assess/shared';
+import { audienceLabel, keys, KindBadge, PhaseBadge, useDebounced, type ExamListRow, type Paged } from './assess/shared';
 
 function ExamsTab() {
   const navigate = useNavigate();
@@ -86,7 +86,6 @@ function StudentsTab() {
             </>)}
         </QueryState>
       </Card>
-      <LeaderboardCard />
     </div>
   );
 }

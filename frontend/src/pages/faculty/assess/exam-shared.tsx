@@ -34,7 +34,7 @@ export function QuestionPicker({ selected, onAdd }: { selected: PickedQuestion[]
   });
   const has = (type: 'mcq' | 'coding', id: number) => selected.some((s) => s.type === type && s.id === id);
 
-  const row = (type: 'mcq' | 'coding', id: number, title: string, diff: Difficulty, marks: number, topicTitle: string | null, topicId: number | null, inactive: boolean) => {
+  const row = (type: 'mcq' | 'coding', id: number, title: string, diff: Difficulty, topicTitle: string | null, topicId: number | null, inactive: boolean) => {
     const added = has(type, id);
     return (
       <li key={`${type}-${id}`} className="flex items-center gap-3 px-5 py-2.5">
@@ -42,13 +42,12 @@ export function QuestionPicker({ selected, onAdd }: { selected: PickedQuestion[]
           <div className="truncate text-sm">{title}</div>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-faint">
             <Badge tone={difficultyTone(diff)}>{diff}</Badge>
-            <span className="tabular">{marks} mark{marks === 1 ? '' : 's'}</span>
             {topicTitle && <span className="truncate">- {topicTitle}</span>}
             {inactive && <Badge tone="warning">Inactive</Badge>}
           </div>
         </div>
         <Button size="sm" variant={added ? 'ghost' : 'secondary'} icon={added ? Check : Plus} disabled={added}
-          onClick={() => onAdd({ type, id, title, difficulty: diff, marks: String(marks), topic: topicId && topicTitle ? { id: topicId, title: topicTitle } : null })}>
+          onClick={() => onAdd({ type, id, title, difficulty: diff, marks: '', topic: topicId && topicTitle ? { id: topicId, title: topicTitle } : null })}>
           {added ? 'Added' : 'Add'}
         </Button>
       </li>
@@ -77,13 +76,13 @@ export function QuestionPicker({ selected, onAdd }: { selected: PickedQuestion[]
           <QueryState query={mcqs} skeleton={<SkeletonRows rows={4} />}>
             {(rows) => rows.length === 0
               ? <EmptyState icon={ListChecks} title="No MCQs found" description="Adjust the filters or create questions in the question bank first." />
-              : <ul className="divide-y divide-border">{rows.map((q) => row('mcq', q.id, q.statement, q.difficulty, q.marks, q.topic_title, q.topic, !q.is_active))}</ul>}
+              : <ul className="divide-y divide-border">{rows.map((q) => row('mcq', q.id, q.statement, q.difficulty, q.topic_title, q.topic, !q.is_active))}</ul>}
           </QueryState>
         ) : (
           <QueryState query={coding} skeleton={<SkeletonRows rows={4} />}>
             {(rows) => rows.length === 0
               ? <EmptyState icon={ListChecks} title="No coding problems found" description="Adjust the filters or create coding problems first." />
-              : <ul className="divide-y divide-border">{rows.map((q) => row('coding', q.id, q.title, q.difficulty, q.marks, q.topic_title, q.topic, false))}</ul>}
+              : <ul className="divide-y divide-border">{rows.map((q) => row('coding', q.id, q.title, q.difficulty, q.topic_title, q.topic, false))}</ul>}
           </QueryState>
         )}
       </div>

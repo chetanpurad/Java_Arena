@@ -5,7 +5,7 @@ import { Prose } from '@/components/RichText';
 import { difficultyTone } from '@/lib/utils';
 
 export interface ProblemDetail {
-  id: number; title: string; difficulty: string; marks: number | string;
+  id: number; title: string; difficulty: string;
   topic: { id: number; title: string } | null; problem_type: 'program' | 'function';
   status?: 'solved' | 'attempted' | 'unsolved';
   description: string; input_format: string; output_format: string; constraints: string;
@@ -41,7 +41,6 @@ export default function ProblemDescription({ problem, showHeader = true }: { pro
           <h1 className="text-lg font-semibold">{problem.title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Badge tone={difficultyTone(problem.difficulty)}>{problem.difficulty}</Badge>
-            <Badge>{Number(problem.marks)} marks</Badge>
             {problem.topic && <Badge>{problem.topic.title}</Badge>}
             {problem.problem_type === 'function' && <Badge tone="info">Complete the method</Badge>}
             {problem.status === 'solved' && <Badge tone="success" dot>Solved</Badge>}

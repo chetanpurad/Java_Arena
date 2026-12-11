@@ -1,6 +1,4 @@
 from django.conf import settings
-from django.http import HttpResponse
-from openpyxl import Workbook
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import get_object_or_404
 from rest_framework.response import Response
@@ -218,45 +216,3 @@ class RunnerHealthView(APIView):
             return Response(r.json(), status=200 if r.ok else 503)
         except (requests.RequestException, ValueError):
             return Response({'ok': False, 'error': 'Runner service is not reachable.'}, status=503)
-
-
-class LeaderboardView(APIView):
-    """Ranks students by distinct problems solved (ties: who got there first), or by first solve of one problem."""
-    permission_classes = [IsFaculty]
-
-    def rows(self, question_id=None):
-        accepted = Submission.objects.filter(status='Accepted', kind='practice').select_related('student').order_by('submitted_at')
-        if question_id:
-            accepted = accepted.filter(question_id=question_id)
-        first, info = {}, {}
-        for s in accepted:
-            first.setdefault((s.student_id, s.question_id), s.submitted_at)
-            info[s.student_id] = s.student
-        per = {}
-        for (sid, _q), at in first.items():
-            e = per.setdefault(sid, {'solved_count': 0, 'last_solved_at': at})
-            e['solved_count'] += 1
-            e['last_solved_at'] = max(e['last_solved_at'], at)
-        rows = [{'student_id': sid, 'student': info[sid].full_name, 'usn': info[sid].roll_number,
-                 'semester': info[sid].semester, 'section': info[sid].section, **d} for sid, d in per.items()]
-        rows.sort(key=lambda r: (-r['solved_count'], r['last_solved_at']))
-        for i, r in enumerate(rows, start=1):
-            r['rank'] = i
-        return rows
-
-    def get(self, request):
-        question_id = request.query_params.get('question')
-        rows = self.rows(question_id)
-        if request.query_params.get('export') != 'xlsx':
-            return Response({'scope': 'question' if question_id else 'overall', 'rows': rows})
-        wb = Workbook()
-        ws = wb.active
-        ws.title = 'Leaderboard'
-        ws.append(['Rank', 'Student', 'USN', 'Semester', 'Section', 'Problems solved', 'Last solved at'])
-        for r in rows:
-            ws.append([r['rank'], r['student'], r['usn'], r['semester'], r['section'], r['solved_count'],
-                       r['last_solved_at'].strftime('%d-%m-%Y %H:%M')])
-        resp = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-        resp['Content-Disposition'] = 'attachment; filename="javaarena_leaderboard.xlsx"'
-        wb.save(resp)
-        return resp

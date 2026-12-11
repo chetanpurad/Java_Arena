@@ -60,9 +60,7 @@ class FacultyQuestionViewSet(_BankViewSet):
         return (Question.objects.select_related('topic', 'created_by')
                 .prefetch_related('test_cases', 'code_templates')
                 .annotate(n_cases=Count('test_cases', distinct=True),
-                          n_hidden=Count('test_cases', filter=Q(test_cases__is_hidden=True), distinct=True),
-                          n_subs=Count('submissions', distinct=True),
-                          n_acc=Count('submissions', filter=Q(submissions__status='Accepted'), distinct=True)))
+                          n_hidden=Count('test_cases', filter=Q(test_cases__is_hidden=True), distinct=True)))
 
 
 class FacultyMCQViewSet(_BankViewSet):

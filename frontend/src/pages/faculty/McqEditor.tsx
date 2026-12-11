@@ -16,7 +16,7 @@ import {
 
 interface OptionRow { key: string; text: string; is_correct: boolean }
 interface FormState {
-  statement: string; code_snippet: string; explanation: string; marks: string; difficulty: Difficulty; topic: string;
+  statement: string; code_snippet: string; explanation: string; difficulty: Difficulty; topic: string;
   allow_multiple: boolean; is_active: boolean; options: OptionRow[];
 }
 
@@ -24,12 +24,12 @@ const MIN_OPTIONS = 2;
 const MAX_OPTIONS = 8;
 
 const blank = (): FormState => ({
-  statement: '', code_snippet: '', explanation: '', marks: '1', difficulty: 'Easy', topic: '', allow_multiple: false, is_active: true,
+  statement: '', code_snippet: '', explanation: '', difficulty: 'Easy', topic: '', allow_multiple: false, is_active: true,
   options: Array.from({ length: 4 }, () => ({ key: newKey(), text: '', is_correct: false })),
 });
 
 const fromMcq = (m: Mcq): FormState => ({
-  statement: m.statement, code_snippet: m.code_snippet, explanation: m.explanation, marks: String(m.marks), difficulty: m.difficulty,
+  statement: m.statement, code_snippet: m.code_snippet, explanation: m.explanation, difficulty: m.difficulty,
   topic: m.topic ? String(m.topic) : '', allow_multiple: m.allow_multiple, is_active: m.is_active,
   options: m.options.map((o) => ({ key: newKey(), text: o.text, is_correct: o.is_correct })),
 });
@@ -95,8 +95,6 @@ export default function McqEditor() {
   const validate = () => {
     const er: Record<string, string> = {};
     if (!form.statement.trim()) er.statement = 'Enter the question statement.';
-    const marks = Number(form.marks);
-    if (!Number.isInteger(marks) || marks < 1 || marks > 100) er.marks = 'Marks must be a whole number between 1 and 100.';
     const correct = form.options.filter((o) => o.is_correct).length;
     if (form.options.length < MIN_OPTIONS) er.options = 'Add at least two answer options.';
     else if (form.options.some((o) => !o.text.trim())) er.options = 'Every option needs some text. Remove the ones you do not need.';
@@ -108,7 +106,7 @@ export default function McqEditor() {
   const save = useMutation({
     mutationFn: () => {
       const body = {
-        statement: form.statement.trim(), code_snippet: form.code_snippet, explanation: form.explanation.trim(), marks: Number(form.marks),
+        statement: form.statement.trim(), code_snippet: form.code_snippet, explanation: form.explanation.trim(),
         difficulty: form.difficulty, topic: form.topic ? Number(form.topic) : null, allow_multiple: form.allow_multiple,
         is_active: form.is_active, options: form.options.map((o) => ({ text: o.text.trim(), is_correct: o.is_correct })),
       };
@@ -202,9 +200,6 @@ export default function McqEditor() {
                   <Textarea value={form.explanation} onChange={(e) => set('explanation', e.target.value)} rows={3} />
                 </Field>
                 <div className="grid gap-4 sm:grid-cols-3">
-                  <Field label="Marks" required error={errors.marks}>
-                    <Input type="number" min={1} max={100} value={form.marks} onChange={(e) => set('marks', e.target.value)} invalid={!!errors.marks} />
-                  </Field>
                   <Field label="Difficulty" error={errors.difficulty}>
                     <Select value={form.difficulty} onChange={(e) => set('difficulty', e.target.value as Difficulty)}>
                       {DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}
@@ -225,8 +220,7 @@ export default function McqEditor() {
 
           <div className="lg:sticky lg:top-6 lg:self-start">
             <Card>
-              <CardHeader title="Student preview" description="How the question appears in an examination."
-                action={<Badge>{form.marks || 0} mark{Number(form.marks) === 1 ? '' : 's'}</Badge>} />
+              <CardHeader title="Student preview" description="How the question appears in an examination." />
               <div className="p-5">
                 <McqStudentView statement={form.statement} codeSnippet={form.code_snippet} allowMultiple={form.allow_multiple}
                   options={form.options.map((o) => ({ id: o.key, text: o.text }))} />

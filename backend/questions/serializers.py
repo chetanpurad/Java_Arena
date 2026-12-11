@@ -32,14 +32,13 @@ class QuestionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Question
         fields = ['id', 'title', 'description', 'input_format', 'output_format', 'constraints',
-                  'sample_input', 'sample_output', 'sample_explanation', 'difficulty', 'marks', 'topic',
+                  'sample_input', 'sample_output', 'sample_explanation', 'difficulty', 'topic',
                   'topic_title', 'time_limit_seconds', 'memory_limit_mb', 'is_active', 'in_library',
                   'starter_code', 'driver_code', 'test_cases', 'created_by_name', 'created_at', 'updated_at', 'stats']
         extra_kwargs = {f: {'trim_whitespace': False} for f in ('sample_input', 'sample_output')}
 
     def get_stats(self, obj):
-        return {'test_cases': getattr(obj, 'n_cases', None), 'hidden': getattr(obj, 'n_hidden', None),
-                'submissions': getattr(obj, 'n_subs', None), 'accepted': getattr(obj, 'n_acc', None)}
+        return {'test_cases': getattr(obj, 'n_cases', None), 'hidden': getattr(obj, 'n_hidden', None)}
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -104,7 +103,7 @@ class MCQSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = MCQQuestion
-        fields = ['id', 'statement', 'code_snippet', 'explanation', 'marks', 'difficulty', 'topic', 'topic_title',
+        fields = ['id', 'statement', 'code_snippet', 'explanation', 'difficulty', 'topic', 'topic_title',
                   'allow_multiple', 'is_active', 'options', 'created_at']
         extra_kwargs = {'code_snippet': {'trim_whitespace': False}}
 
@@ -152,7 +151,7 @@ def problem_type(question):
 
 def student_problem_brief(q, solved_ids=(), attempted_ids=()):
     return {
-        'id': q.id, 'title': q.title, 'difficulty': q.difficulty, 'marks': q.marks,
+        'id': q.id, 'title': q.title, 'difficulty': q.difficulty,
         'topic': topic_brief(q.topic), 'problem_type': problem_type(q),
         'status': 'solved' if q.id in solved_ids else ('attempted' if q.id in attempted_ids else 'unsolved'),
     }

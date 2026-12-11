@@ -45,7 +45,7 @@ class Base(TestCase):
         Case.objects.create(question=self.problem, input_data='2 2', expected_output='4', is_hidden=False)
         Case.objects.create(question=self.problem, input_data='SECRET-IN', expected_output='SECRET-OUT', is_hidden=True)
         CodeTemplate.objects.create(question=self.problem, starter_code='// start', driver_code='DRIVER {{USER_CODE}}')
-        self.mcq = MCQQuestion.objects.create(statement='2+2?', explanation='SECRET-EXPLANATION', marks=2, topic=self.topic)
+        self.mcq = MCQQuestion.objects.create(statement='2+2?', explanation='SECRET-EXPLANATION', topic=self.topic)
         self.right = MCQOption.objects.create(question=self.mcq, text='4', is_correct=True)
         self.wrong = MCQOption.objects.create(question=self.mcq, text='5')
 
@@ -174,7 +174,7 @@ class RBACTests(Base):
     FACULTY_GETS = [
         '/api/auth/students/', '/api/auth/audit/', '/api/learning/faculty/topics/', '/api/questions/faculty/coding/',
         '/api/questions/faculty/mcq/', '/api/exams/faculty/', '/api/submissions/faculty/',
-        '/api/submissions/faculty/leaderboard/', '/api/analytics/faculty/dashboard/', '/api/analytics/faculty/topic-progress/',
+        '/api/analytics/faculty/dashboard/', '/api/analytics/faculty/topic-progress/',
     ]
 
     def test_student_and_anonymous_are_blocked_from_every_faculty_endpoint(self):
@@ -193,7 +193,7 @@ class RBACTests(Base):
         exam = self.exam()
         c = self.client_for(self.student)
         attempts = [
-            c.patch(f'/api/questions/faculty/coding/{self.problem.id}/', {'marks': 999}, format='json'),
+            c.patch(f'/api/questions/faculty/coding/{self.problem.id}/', {'title': 'Hacked'}, format='json'),
             c.delete(f'/api/questions/faculty/mcq/{self.mcq.id}/'),
             c.patch(f'/api/exams/faculty/{exam.id}/', {'passing_marks': 0, 'allow_review': True}, format='json'),
             c.patch(f'/api/auth/students/{self.student.id}/', {'semester': 8}, format='json'),
@@ -201,7 +201,7 @@ class RBACTests(Base):
         ]
         self.assertTrue(all(r.status_code == 403 for r in attempts), [r.status_code for r in attempts])
         self.problem.refresh_from_db()
-        self.assertEqual(self.problem.marks, 10)
+        self.assertEqual(self.problem.title, 'Sum')
 
     def test_role_cannot_be_escalated_through_profile_update(self):
         c = self.client_for(self.student)
@@ -211,7 +211,7 @@ class RBACTests(Base):
 
     def test_faculty_actions_are_audited(self):
         c = self.client_for(self.faculty)
-        c.patch(f'/api/questions/faculty/coding/{self.problem.id}/', {'marks': 15}, format='json')
+        c.patch(f'/api/questions/faculty/coding/{self.problem.id}/', {'difficulty': 'Medium'}, format='json')
         c.patch(f'/api/auth/students/{self.student.id}/', {'is_active': False}, format='json')
         actions = [a['action'] for a in c.get('/api/auth/audit/').json()]
         self.assertIn('coding_problem.update', actions)
@@ -430,7 +430,7 @@ class ExamTests(Base):
                                    duration_minutes=30, status='draft', mcq_pick=2, max_attempts=10)
         pool = []
         for i in range(6):
-            m = MCQQuestion.objects.create(statement=f'Q{i}', marks=1)
+            m = MCQQuestion.objects.create(statement=f'Q{i}')
             good = MCQOption.objects.create(question=m, text='yes', is_correct=True)
             MCQOption.objects.create(question=m, text='no')
             pool.append((ExamQuestion.objects.create(exam=exam, mcq=m, marks=2, order=i), good))
@@ -490,6 +490,15 @@ class ExamTests(Base):
             'duration_minutes': 20, 'passing_marks': 1, 'semester': 3,
             'questions': [{'type': 'mcq', 'id': self.mcq.id, 'marks': 4}]}, format='json')
         self.assertEqual(r.status_code, 201, r.content)
+        # Marks belong to the examination: a question selected without marks is refused.
+        base = {'title': 'No marks', 'start_at': now.isoformat(), 'end_at': (now + timedelta(hours=1)).isoformat(), 'duration_minutes': 20}
+        for bad in ({'type': 'mcq', 'id': self.mcq.id}, {'type': 'coding', 'id': self.problem.id, 'marks': ''}, {'type': 'mcq', 'id': self.mcq.id, 'marks': 0}):
+            refused = c.post('/api/exams/faculty/', {**base, 'questions': [bad]}, format='json')
+            self.assertEqual((refused.status_code, 'questions' in refused.json()), (400, True), bad)
+        self.assertFalse(Exam.objects.filter(title='No marks').exists())
+        for path in (f'/api/questions/faculty/coding/{self.problem.id}/', f'/api/questions/faculty/mcq/{self.mcq.id}/'):
+            self.assertNotIn('marks', c.get(path).json())
+        self.assertNotIn('marks', self.client_for(self.student).get(f'/api/questions/problems/{self.problem.id}/').json())
         exam_id = r.json()['id']
         self.assertEqual(Decimal(str(r.json()['total_marks'])), Decimal('4'))
         self.assertEqual(self.client_for(self.student).get('/api/exams/').json(), [])       # draft is invisible

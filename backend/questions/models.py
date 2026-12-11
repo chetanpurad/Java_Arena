@@ -17,7 +17,7 @@ class Question(models.Model):
     sample_output = models.TextField(blank=True, default='')
     sample_explanation = models.TextField(blank=True, default='')
     difficulty = models.CharField(max_length=10, choices=DIFFICULTY_CHOICES, default='Easy', db_index=True)
-    marks = models.PositiveIntegerField(default=10)
+    # Marks are not stored on a question: they are given per examination (ExamQuestion.marks).
     topic = models.ForeignKey('learning.Topic', null=True, blank=True, on_delete=models.SET_NULL,
                               related_name='coding_problems')
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='questions')
@@ -76,7 +76,6 @@ class MCQQuestion(models.Model):
     statement = models.TextField()
     code_snippet = models.TextField(blank=True, default='')           # optional Java snippet shown with the question
     explanation = models.TextField(blank=True, default='')            # confidential until review is allowed
-    marks = models.PositiveIntegerField(default=1)
     difficulty = models.CharField(max_length=10, choices=DIFFICULTY_CHOICES, default='Easy', db_index=True)
     topic = models.ForeignKey('learning.Topic', null=True, blank=True, on_delete=models.SET_NULL,
                               related_name='mcq_questions')

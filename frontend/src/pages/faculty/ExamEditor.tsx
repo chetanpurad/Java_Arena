@@ -65,6 +65,7 @@ export default function ExamEditor() {
 
   const exam = detail.data;
   const locked = !!exam && exam.attempt_count > 0;
+  const [bulk, setBulk] = useState({ mcq: '', coding: '' });
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -118,7 +119,9 @@ export default function ExamEditor() {
     if (!Number.isInteger(att) || att < 1 || att > 10) er.max_attempts = 'Must be between 1 and 10.';
     if (form.passing_marks === '' || Number.isNaN(Number(form.passing_marks)) || Number(form.passing_marks) < 0) er.passing_marks = 'Enter a valid number.';
     if (form.negative_marks === '' || Number.isNaN(Number(form.negative_marks)) || Number(form.negative_marks) < 0) er.negative_marks = 'Enter a valid number.';
-    if (!locked && questions.some((q) => !(Number(q.marks) >= 0.25))) er.questions = 'Every question needs marks of at least 0.25.';
+    // Marks exist only in examinations, so every selected question must be given marks here.
+    const unmarked = questions.filter((q) => !(Number(q.marks) >= 0.25)).length;
+    if (!locked && unmarked) er.questions = `Enter the marks for every selected question (${unmarked} still ${unmarked === 1 ? 'has' : 'have'} no marks).`;
     if (!locked && !er.questions && totals.problem) er.questions = totals.problem;
     return er;
   };
@@ -304,6 +307,17 @@ export default function ExamEditor() {
                 <Input type="number" min={0} max={totals.coding || undefined} placeholder="All" value={form.coding_pick} disabled={locked}
                   onChange={(e) => set('coding_pick', e.target.value)} className="max-w-[8rem]" />
               </Field>
+              {!locked && (['mcq', 'coding'] as const).map((kind) => (
+                <Field key={kind} label={kind === 'mcq' ? 'Marks for every MCQ' : 'Marks for every coding question'} hint="Fills the marks of all selected questions of this kind.">
+                  <div className="flex gap-2">
+                    <Input type="number" min={0.25} step="0.25" placeholder="e.g. 2" value={bulk[kind]} className="max-w-[8rem]"
+                      onChange={(e) => setBulk((b) => ({ ...b, [kind]: e.target.value }))} />
+                    <Button disabled={!(Number(bulk[kind]) >= 0.25) || !questions.some((q) => q.type === kind)}
+                      onClick={() => changeQuestions((qs) => qs.map((q) => (q.type === kind ? { ...q, marks: bulk[kind] } : q)))}>Apply</Button>
+                  </div>
+                </Field>
+              ))}
+              <p className="text-xs text-dim sm:col-span-2">Questions carry no marks of their own: enter the marks for each one below, or fill them all at once here.</p>
               <p className="text-xs text-dim sm:col-span-2">Select more questions than you show, and every student receives a different random selection.
                 For example, select 10 MCQs and show 3.</p>
             </div>
@@ -322,7 +336,8 @@ export default function ExamEditor() {
                       <div className="mt-1 flex flex-wrap items-center gap-1.5"><TypeBadge type={q.type} /><Badge tone={difficultyTone(q.difficulty)}>{q.difficulty}</Badge>
                         {q.topic && <span className="truncate text-xs text-faint">{q.topic.title}</span>}</div>
                     </div>
-                    <Input type="number" min={0.25} step="0.25" aria-label={`Marks for question ${i + 1}`} className="tabular w-20 text-right" value={q.marks} disabled={locked}
+                    <Input type="number" min={0.25} step="0.25" aria-label={`Marks for question ${i + 1}`} placeholder="Marks" className="tabular w-24 text-right"
+                      value={q.marks} disabled={locked} invalid={!locked && !(Number(q.marks) >= 0.25)}
                       onChange={(e) => changeQuestions((qs) => qs.map((x) => (x.key === q.key ? { ...x, marks: e.target.value } : x)))} />
                     {!locked && <span className="flex shrink-0">
                       <IconButton icon={ArrowUp} label="Move up" disabled={i === 0} onClick={() => move(i, -1)} />

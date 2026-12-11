@@ -11,5 +11,4 @@ urlpatterns = [
     path('faculty/', views.FacultySubmissionsView.as_view()),
     path('faculty/test-run/', views.FacultyTestRunView.as_view()),
     path('faculty/runner-health/', views.RunnerHealthView.as_view()),
-    path('faculty/leaderboard/', views.LeaderboardView.as_view()),
 ]
