@@ -37,12 +37,6 @@ export function formatClock(totalSeconds: number) {
   return h ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
 }
 
-export function formatBytes(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 export function formatMemory(kb?: number) {
   if (!kb) return '-';
   return kb < 1024 ? `${kb} KB` : `${(kb / 1024).toFixed(1)} MB`;

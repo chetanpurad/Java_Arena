@@ -10,7 +10,8 @@ Decimals (marks, scores) are returned as strings, e.g. `"9.50"`. Dates are ISO-8
 | Method | Path | Role | Notes |
 |---|---|---|---|
 | GET | `/csrf/` | - | sets CSRF cookie |
-| POST | `/login/` | - | `{email, password, portal: 'student'|'faculty', remember}` -> User. Rate limited. |
+| POST | `/login/` | - | students: `{usn, password, portal: 'student', remember}`; faculty: `{email, password, portal: 'faculty', gate, remember}` where `gate` is the hidden faculty key. -> User. Rate limited. |
+| GET | `/faculty-gate/?key=` | - | 200 if the hidden faculty sign-in key is correct, else 404 |
 | POST | `/logout/` | * | 204 |
 | GET, PATCH | `/me/` | * | PATCH `{full_name, designation?}` |
 | POST | `/register/` | - | student: `{full_name, usn, email, department(id), semester, section, password}` |
@@ -30,30 +31,12 @@ Decimals (marks, scores) are returned as strings, e.g. `"9.50"`. Dates are ISO-8
 `User = {id, email, full_name, role: 'student'|'faculty'|'admin', is_active, department: {id,name,code}|null, usn, semester, section, designation, created_at, last_login, last_seen_at}`
 `Invite = {id, email, full_name, department, invited_by, created_at, expires_at, status: 'pending'|'accepted'|'expired'}`
 
-## Learning (`/api/learning`)
-`Topic = {id, parent: id|null, title, description, objectives: string[], difficulty: 'Beginner'|'Intermediate'|'Advanced', order, prerequisites: id[], estimated_minutes, is_published, created_at, updated_at}`
-`Lesson = {id, topic: id, title, order, content (sanitised HTML), key_points: string[], common_mistakes: string[], is_published, created_at, updated_at}`
-`Material = {id, title, kind: 'pdf'|'image'|'notes'|'link', is_published, original_name, size_bytes, url, created_at}` (`url` is a link for `kind=link`, otherwise an authenticated download URL)
+## Topics (`/api/learning`)
+Topics categorise coding challenges and MCQs. (Lessons, materials and learning progress were removed.)
 
 | Method | Path | Role | Notes |
 |---|---|---|---|
-| GET | `/faculty/topics/` | F | tree: `[Topic + {subtopics: [same shape], lesson_count, published_lesson_count, material_count, problem_count, mcq_count}]` (subtopics are one level deep) |
-| POST | `/faculty/topics/` | F | `{title, description?, objectives?, difficulty?, parent?, prerequisites?, estimated_minutes?, is_published?}` |
-| POST | `/faculty/topics/reorder/` | F | `{ids: [topic ids in the new order]}` (send siblings of one parent) |
-| GET | `/faculty/topics/{id}/` | F | `Topic + {lessons: [Lesson], materials: [Material], subtopics: [Topic], parent_title}` |
-| PATCH, DELETE | `/faculty/topics/{id}/` | F | DELETE cascades to subtopics, lessons, materials |
-| POST | `/faculty/topics/{id}/lessons/` | F | `{title, content, key_points, common_mistakes, is_published}` |
-| POST | `/faculty/topics/{id}/materials/` | F | multipart `file` (+ `title`) or JSON `{title, url}` for a link. Allowed: pdf, png, jpg, gif, webp, txt, md, docx, pptx, java, zip; 15 MB. |
-| GET | `/faculty/materials/` | F | `{lessons: [{id, title, is_published, updated_at, topic:{id,title}}], files: [Material + {topic}]}` |
-| POST | `/faculty/lessons/reorder/` | F | `{ids}` |
-| GET, PATCH, DELETE | `/faculty/lessons/{id}/` | F | GET adds `topic_title` |
-| PATCH, DELETE | `/faculty/materials/{id}/` | F | PATCH `{title?, is_published?}` |
-| POST | `/faculty/uploads/` | F | multipart `file` (image) -> `{url}` for the lesson editor |
-| GET | `/files/{id}/` | * | file download; students only for published material |
-| GET | `/syllabus/` | S | `{topics: [Topic + {subtopics, status: 'pending'|'in_progress'|'completed', lessons: [{id, title, completed}], completed_lessons}], total_topics, completed, in_progress, pending, percent}` |
-| GET | `/topics/{id}/` | S | `Topic + {prerequisites: [{id,title}], status, lessons: [{id, title, content, key_points, common_mistakes, completed}], materials: [Material], problems: [ProblemBrief]}`. Opening a topic marks it in progress. |
-| POST | `/topics/{id}/progress/` | S | `{completed: bool}` -> `{status}` |
-| POST | `/lessons/{id}/progress/` | S | `{completed: bool}` |
+| GET | `/faculty/topics/` | F | tree: `[{id, parent, title, difficulty, order, is_published, problem_count, mcq_count, subtopics: [same shape]}]` |
 
 ## Question bank (`/api/questions`)
 `CodingProblem (faculty) = {id, title, description, input_format, output_format, constraints, sample_input, sample_output, sample_explanation, difficulty: 'Easy'|'Medium'|'Hard', marks, topic: id|null, topic_title, time_limit_seconds (1-15), memory_limit_mb (64-512), is_active, in_library, starter_code, driver_code, test_cases: [{id, input_data, expected_output, is_hidden}], created_by_name, created_at, updated_at, stats: {test_cases, hidden, submissions, accepted}}`
@@ -123,12 +106,13 @@ A 503 with `{detail}` means the execution service is unavailable.
 ## Analytics (`/api/analytics`)
 `Activity = [{date: 'YYYY-MM-DD', submissions, accepted}]`, `Verdicts = [{status, count}]`
 `TopicPerformance = [{topic_id, topic, submissions, accepted, coding_success (%), mcq_answered, mcq_accuracy (%)}]`
-`StudentOverview = {solved, solved_by_difficulty: {Easy, Medium, Hard}, total_problems, submissions, acceptance_rate, learning: {completed, in_progress, pending, total, percent}, exams_taken, exam_average_percent: number|null, activity: Activity, verdicts: Verdicts, topic_performance: TopicPerformance}`
+`StudentOverview = {solved, solved_by_difficulty: {Easy, Medium, Hard}, total_problems, submissions, acceptance_rate, exams_taken, exam_average_percent: number|null, activity: Activity, verdicts: Verdicts, topic_performance: TopicPerformance}`
 
 | Method | Path | Role | Notes |
 |---|---|---|---|
-| GET | `/faculty/dashboard/` | F | `{totals: {students, active_students, topics, published_topics, learning_materials, coding_questions, mcq_questions, active_exams, upcoming_exams, completed_exams, submissions}, acceptance_rate, verdicts, activity (14 days), recent_submissions: [SubmissionBrief + student], top_students: [{id, full_name, usn, solved}], upcoming: [ExamBrief]}` |
-| GET | `/faculty/overview/` | F | `{topic_performance, problems: [{id, title, difficulty, attempts, accepted, solvers, success}], mcq_accuracy, mcq_answered, coding_success, exams: [{id, title, total_marks, attempts, average, highest, lowest, pass_percentage}], difficulty: [{difficulty, submissions, accepted, success}], verdicts, activity (30 days), learning_completion}` |
+| GET | `/faculty/dashboard/` | F | `{totals: {students, active_students, coding_questions, mcq_questions, active_exams, upcoming_exams, completed_exams, submissions}, acceptance_rate, verdicts, activity (14 days), recent_submissions: [SubmissionBrief + student], top_students: [{id, full_name, usn, solved}], upcoming: [ExamBrief]}` |
+| GET | `/faculty/topic-progress/` | F | `?semester=&section=` -> `{total_students, topics: [{topic_id, topic, parent, problem_count, students_submitted, students_solved_any, students_completed, submissions, problems: [{id, title, difficulty, students_submitted, students_solved, submissions}]}]}` |
+| GET | `/faculty/topic-progress/students/` | F | `?topic=<id>` or `?question=<id>`, `&semester=&section=&status=submitted|solved|completed|not_submitted` -> `{scope, total_challenges, counts, students: [{id, usn, full_name, semester, section, solved, attempted, total, submissions, last_submitted_at, status}]}`; `&export=xlsx` downloads |
 | GET | `/faculty/students/{id}/` | F | StudentOverview + `{student: User, recent_submissions: [SubmissionBrief], exam_history: [StudentResult]}` |
-| GET | `/student/dashboard/` | S | StudentOverview + `{available_exams: [ExamBrief + {attempts_used, in_progress_attempt}], upcoming_exams, recent_submissions, recent_results: [StudentResult], continue_topic: {id, title, description, estimated_minutes, started}|null}` |
+| GET | `/student/dashboard/` | S | StudentOverview + `{available_exams: [ExamBrief + {attempts_used, in_progress_attempt}], upcoming_exams, recent_submissions, recent_results: [StudentResult]}` |
 | GET | `/student/performance/` | S | StudentOverview |

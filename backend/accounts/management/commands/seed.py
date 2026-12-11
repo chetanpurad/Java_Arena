@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from accounts.models import Department, User
 from exams.models import Exam, ExamQuestion
-from learning.models import Topic, Lesson
+from learning.models import Topic
 from questions.models import Question, TestCase, CodeTemplate, MCQQuestion, MCQOption
 
 PASSWORD = 'JavaArena#2026'
@@ -45,55 +45,6 @@ TOPICS = [
     ('Collections', 'Advanced', 'ArrayList, HashMap, HashSet and iterating over collections.',
      ['Pick the right collection', 'Iterate, search and sort collections']),
 ]
-
-LESSON_HELLO = '''<h2>Your first Java program</h2>
-<p>Every Java application starts from a <strong>class</strong> that contains a <code>main</code> method. The JVM calls <code>main</code> first.</p>
-<h3>Syntax</h3>
-<pre><code class="language-java">public class Main {
-    public static void main(String[] args) {
-        System.out.println("Hello, Java!");
-    }
-}</code></pre>
-<h3>Output</h3>
-<pre data-output="true"><code>Hello, Java!</code></pre>
-<h3>Step by step</h3>
-<ol>
-<li><code>public class Main</code> declares a class. The file must be named <code>Main.java</code>.</li>
-<li><code>public static void main(String[] args)</code> is the entry point of the program.</li>
-<li><code>System.out.println(...)</code> prints a line of text followed by a newline.</li>
-</ol>
-<blockquote><p><strong>Definition.</strong> <em>Compilation</em> turns your <code>.java</code> source into platform-independent <code>.class</code> bytecode, which the JVM then executes.</p></blockquote>'''
-
-LESSON_INPUT = '''<h2>Reading input with Scanner</h2>
-<p>Most practice problems give input on <em>standard input</em>. The <code>Scanner</code> class reads it token by token.</p>
-<pre><code class="language-java">import java.util.Scanner;
-
-public class Main {
-    public static void main(String[] args) {
-        Scanner sc = new Scanner(System.in);
-        int a = sc.nextInt();
-        int b = sc.nextInt();
-        System.out.println(a + b);
-    }
-}</code></pre>
-<h3>Output (for input <code>3 4</code>)</h3>
-<pre data-output="true"><code>7</code></pre>
-<p>Use <code>nextInt()</code>, <code>nextLong()</code>, <code>nextDouble()</code> for numbers, <code>next()</code> for a word and <code>nextLine()</code> for a whole line.</p>'''
-
-LESSON_LOOPS = '''<h2>The for loop</h2>
-<p>Use a <code>for</code> loop when you know how many times to repeat.</p>
-<pre><code class="language-java">for (int i = 1; i &lt;= 5; i++) {
-    System.out.print(i + " ");
-}</code></pre>
-<h3>Output</h3>
-<pre data-output="true"><code>1 2 3 4 5 </code></pre>
-<h2>while and do-while</h2>
-<p>A <code>while</code> loop checks its condition <em>before</em> each iteration; a <code>do-while</code> loop checks it <em>after</em>, so its body always runs at least once.</p>
-<pre><code class="language-java">int n = 3;
-while (n &gt; 0) {
-    System.out.println(n);
-    n--;
-}</code></pre>'''
 
 FUNCTION_DRIVER = '''import java.util.*;
 
@@ -201,7 +152,7 @@ MCQS = [
 
 
 class Command(BaseCommand):
-    help = 'Seed departments, demo accounts, the Java curriculum, question bank and a sample examination.'
+    help = 'Seed departments, demo accounts, topics, the question bank and a sample examination.'
 
     def add_arguments(self, parser):
         parser.add_argument('--production', action='store_true',
@@ -265,22 +216,6 @@ class Command(BaseCommand):
         sub, _ = Topic.objects.get_or_create(title='Reading User Inputs', parent=topics['Basic Java Programs'], defaults=dict(
             description='Reading values from standard input with Scanner.', difficulty='Beginner', order=1,
             estimated_minutes=20, is_published=True, created_by=faculty, objectives=['Read numbers and text with Scanner']))
-
-        def lesson(topic, title, content, points, mistakes, order=1):
-            Lesson.objects.get_or_create(topic=topic, title=title, defaults=dict(
-                content=content, key_points=points, common_mistakes=mistakes, order=order, is_published=True))
-
-        lesson(topics['Basic Java Programs'], 'Hello, World', LESSON_HELLO,
-               ['Java source files end in .java and the public class name must match the file name',
-                'main is always public static void main(String[] args)', 'Statements end with a semicolon'],
-               ['Writing string instead of String (Java is case-sensitive)', 'Forgetting the semicolon',
-                'Naming the class differently from the file'])
-        lesson(sub, 'Scanner basics', LESSON_INPUT,
-               ['Create one Scanner for System.in and reuse it', 'nextInt() skips whitespace; nextLine() reads to the end of line'],
-               ['Calling nextLine() right after nextInt() and getting an empty line'])
-        lesson(topics['Loops'], 'for, while and do-while', LESSON_LOOPS,
-               ['for: known number of iterations', 'while: repeat while a condition holds', 'do-while: runs at least once'],
-               ['Off-by-one errors (< vs <=)', 'Forgetting to update the loop variable (infinite loop)'])
 
         problems = {}
         for p in PROBLEMS:

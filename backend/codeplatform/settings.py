@@ -149,11 +149,6 @@ STORAGES = {
 FRONTEND_DIST = Path(config('FRONTEND_DIST', default=str(BASE_DIR.parent / 'frontend' / 'dist')))
 if (FRONTEND_DIST / 'index.html').exists():
     WHITENOISE_ROOT = FRONTEND_DIST
-# Uploaded lesson files are NOT publicly served; they go through an authenticated view.
-MEDIA_ROOT = Path(config('MEDIA_ROOT', default=str(BASE_DIR / 'media')))
-MAX_UPLOAD_BYTES = config('MAX_UPLOAD_MB', default=15, cast=int) * 1024 * 1024
-DATA_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_BYTES + 1024 * 1024
-
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ---- REST framework ----------------------------------------------------------------

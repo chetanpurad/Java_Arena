@@ -30,7 +30,6 @@ urlpatterns = [
     path('api/submissions/', include('submissions.urls')),
     path('api/exams/', include('exams.urls')),
     path('api/analytics/faculty/dashboard/', analytics.FacultyDashboardView.as_view()),
-    path('api/analytics/faculty/overview/', analytics.FacultyAnalyticsView.as_view()),
     path('api/analytics/faculty/topic-progress/', analytics.FacultyTopicProgressView.as_view()),
     path('api/analytics/faculty/topic-progress/students/', analytics.FacultyTopicStudentsView.as_view()),
     path('api/analytics/faculty/students/<int:pk>/', analytics.FacultyStudentPerformanceView.as_view()),

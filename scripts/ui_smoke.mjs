@@ -157,8 +157,6 @@ try {
   // ---- Faculty (admin account sees every faculty screen, including Team) ----
   await signIn('admin@javaarena.local', 'faculty');
   const first = async (path, pick = (d) => d[0]?.id) => pick(await apiCall('GET', path));
-  const topicId = await first('/api/learning/faculty/topics/');
-  const lessonId = await first('/api/learning/faculty/materials/', (d) => d.lessons[0]?.id);
   const mcqId = await first('/api/questions/faculty/mcq/');
   const codingId = await first('/api/questions/faculty/coding/');
   const examId = await first('/api/exams/faculty/');
@@ -167,7 +165,7 @@ try {
   const submissionId = await first('/api/submissions/faculty/');
   const facultyRoutes = [
     '/faculty', '/faculty/students', `/faculty/students/${studentId}`, '/faculty/question-bank',
-    '/faculty/question-bank/new', `/faculty/question-bank/${mcqId}`, '/faculty/problems', '/faculty/problems/new', `/faculty/problems/${codingId}`,
+    '/faculty/question-bank/new', `/faculty/question-bank/${mcqId}`, '/faculty/problems', '/faculty/problems/new', `/faculty/problems/${codingId}`, '/faculty/topic-progress',
     '/faculty/exams', '/faculty/exams/new', `/faculty/exams/${examId}`, `/faculty/exams/${examId}/preview`, '/faculty/results',
     `/faculty/results/exams/${examId}`, attemptId && `/faculty/results/attempts/${attemptId}`, submissionId && `/faculty/submissions/${submissionId}`,
     '/faculty/team', '/faculty/profile', '/faculty/settings',

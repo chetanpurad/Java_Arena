@@ -13,7 +13,7 @@ from rest_framework.test import APIClient
 from accounts.models import Department, User, PasswordResetToken
 from exams import services
 from exams.models import Exam, ExamQuestion, ExamAttempt
-from learning.models import Topic, Lesson
+from learning.models import Topic
 from questions.models import Question, TestCase as Case, CodeTemplate, MCQQuestion, MCQOption
 from submissions import judge
 from submissions.models import Submission
@@ -174,7 +174,7 @@ class RBACTests(Base):
     FACULTY_GETS = [
         '/api/auth/students/', '/api/auth/audit/', '/api/learning/faculty/topics/', '/api/questions/faculty/coding/',
         '/api/questions/faculty/mcq/', '/api/exams/faculty/', '/api/submissions/faculty/',
-        '/api/submissions/faculty/leaderboard/', '/api/analytics/faculty/dashboard/', '/api/analytics/faculty/overview/',
+        '/api/submissions/faculty/leaderboard/', '/api/analytics/faculty/dashboard/', '/api/analytics/faculty/topic-progress/',
     ]
 
     def test_student_and_anonymous_are_blocked_from_every_faculty_endpoint(self):
@@ -196,7 +196,6 @@ class RBACTests(Base):
             c.patch(f'/api/questions/faculty/coding/{self.problem.id}/', {'marks': 999}, format='json'),
             c.delete(f'/api/questions/faculty/mcq/{self.mcq.id}/'),
             c.patch(f'/api/exams/faculty/{exam.id}/', {'passing_marks': 0, 'allow_review': True}, format='json'),
-            c.post('/api/learning/faculty/topics/', {'title': 'x'}, format='json'),
             c.patch(f'/api/auth/students/{self.student.id}/', {'semester': 8}, format='json'),
             c.post('/api/submissions/faculty/test-run/', {'code': 'x', 'test_cases': []}, format='json'),
         ]
@@ -212,40 +211,11 @@ class RBACTests(Base):
 
     def test_faculty_actions_are_audited(self):
         c = self.client_for(self.faculty)
-        c.post('/api/learning/faculty/topics/', {'title': 'Arrays'}, format='json')
+        c.patch(f'/api/questions/faculty/coding/{self.problem.id}/', {'marks': 15}, format='json')
         c.patch(f'/api/auth/students/{self.student.id}/', {'is_active': False}, format='json')
         actions = [a['action'] for a in c.get('/api/auth/audit/').json()]
-        self.assertIn('topic.create', actions)
+        self.assertIn('coding_problem.update', actions)
         self.assertIn('student.deactivate', actions)
-
-
-class LearningTests(Base):
-    def test_students_only_see_published_content_and_progress_persists(self):
-        Lesson.objects.create(topic=self.topic, title='Visible', content='<p>hi</p>', is_published=True)
-        Lesson.objects.create(topic=self.topic, title='Draft lesson', content='<p>draft</p>')
-        draft = Topic.objects.create(title='Draft topic', order=2)
-        c = self.client_for(self.student)
-        syllabus = c.get('/api/learning/syllabus/').json()
-        self.assertEqual([t['title'] for t in syllabus['topics']], ['Loops'])
-        self.assertEqual(c.get(f'/api/learning/topics/{draft.id}/').status_code, 404)
-        topic = c.get(f'/api/learning/topics/{self.topic.id}/').json()
-        self.assertEqual([l['title'] for l in topic['lessons']], ['Visible'])
-        self.assertEqual(topic['status'], 'in_progress')
-        c.post(f'/api/learning/topics/{self.topic.id}/progress/', {'completed': True}, format='json')
-        after = c.get('/api/learning/syllabus/').json()
-        self.assertEqual((after['completed'], after['percent']), (1, 100))
-
-    def test_lesson_html_is_sanitised(self):
-        c = self.client_for(self.faculty)
-        r = c.post(f'/api/learning/faculty/topics/{self.topic.id}/lessons/', {
-            'title': 'XSS', 'content': '<p onclick="x()">ok</p><script>alert(1)</script><img src="javascript:alert(1)">'
-                                       '<pre><code class="language-java">int a;</code></pre>'}, format='json')
-        self.assertEqual(r.status_code, 201, r.content)
-        html = r.json()['content']
-        self.assertNotIn('<script', html)
-        self.assertNotIn('onclick', html)
-        self.assertNotIn('javascript:', html)
-        self.assertIn('language-java', html)
 
 
 class JudgeTests(Base):
@@ -610,5 +580,6 @@ class ExamTests(Base):
         fac = self.client_for(self.faculty).get('/api/analytics/faculty/dashboard/').json()
         self.assertEqual((fac['totals']['students'], fac['totals']['coding_questions'], fac['totals']['submissions']), (2, 1, 1))
         stu = self.client_for(self.student).get('/api/analytics/student/dashboard/').json()
-        self.assertEqual((stu['solved'], stu['learning']['total']), (1, 1))
+        self.assertEqual(stu['solved'], 1)
+        self.assertNotIn('learning', stu)
         self.assertEqual(self.client_for(self.other).get('/api/analytics/student/dashboard/').json()['solved'], 0)

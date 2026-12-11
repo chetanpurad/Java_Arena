@@ -1,8 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, BookOpen, ClipboardList, Code2, FileText, GraduationCap, LayoutDashboard, ListChecks, LogOut, Menu as MenuIcon,
-  Monitor, Moon, Network, Settings, Sun, Terminal, Trophy, User as UserIcon, Users, UsersRound, History, Layers, type LucideIcon,
+  BarChart3, ClipboardList, Code2, FileText, LayoutDashboard, ListChecks, LogOut, Monitor, Moon, Settings, Sun, Terminal, Trophy, Users, UsersRound, History, Menu as MenuIcon, User as UserIcon, type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { facultyLoginPath, useAuth } from '@/lib/auth';

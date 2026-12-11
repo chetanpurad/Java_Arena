@@ -1,5 +1,3 @@
-import typography from '@tailwindcss/typography';
-
 const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
 
 /** @type {import('tailwindcss').Config} */
@@ -48,5 +46,5 @@ export default {
       },
     },
   },
-  plugins: [typography],
+  plugins: [],
 };

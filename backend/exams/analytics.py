@@ -11,8 +11,7 @@ from rest_framework.views import APIView
 
 from accounts.permissions import IsFaculty, IsStudent
 from accounts.serializers import UserSerializer
-from learning.models import Topic, Lesson, LearningMaterial, StudentProgress
-from learning.views import visible_topics
+from learning.models import Topic
 from questions.models import Question, MCQQuestion
 from submissions.models import Submission
 from submissions.views import submission_brief
@@ -89,9 +88,6 @@ class FacultyDashboardView(APIView):
             'totals': {
                 'students': students.count(),
                 'active_students': students.filter(is_active=True, last_seen_at__gte=now - timedelta(days=7)).count(),
-                'topics': Topic.objects.count(),
-                'published_topics': Topic.objects.filter(is_published=True).count(),
-                'learning_materials': Lesson.objects.count() + LearningMaterial.objects.exclude(kind='inline').count(),
                 'coding_questions': Question.objects.count(),
                 'mcq_questions': MCQQuestion.objects.count(),
                 'active_exams': published.filter(start_at__lte=now, end_at__gte=now).count(),
@@ -109,48 +105,6 @@ class FacultyDashboardView(APIView):
         })
 
 
-class FacultyAnalyticsView(APIView):
-    permission_classes = [IsFaculty]
-
-    def get(self, request):
-        subs = Submission.objects.all()
-        answers = StudentAnswer.objects.filter(attempt__in=closed_attempts())
-        mcq = answers.filter(exam_question__mcq__isnull=False, is_correct__isnull=False)
-        problems = (Question.objects.annotate(
-            attempts=Count('submissions'), accepted=Count('submissions', filter=Q(submissions__status='Accepted')),
-            solvers=Count('submissions__student', filter=Q(submissions__status='Accepted'), distinct=True))
-            .filter(attempts__gt=0).order_by('-attempts')[:25])
-        exams = []
-        for e in Exam.objects.filter(status='published').prefetch_related('exam_questions'):
-            agg = closed_attempts().filter(exam=e).aggregate(n=Count('id'), avg=Avg('score'), hi=Max('score'),
-                                                              lo=Min('score'), passed=Count('id', filter=Q(passed=True)))
-            if agg['n']:
-                exams.append({'id': e.id, 'title': e.title, 'total_marks': e.total_marks, 'attempts': agg['n'],
-                              'average': round(float(agg['avg']), 2), 'highest': agg['hi'], 'lowest': agg['lo'],
-                              'pass_percentage': pct(agg['passed'], agg['n'])})
-        total_students = User.objects.filter(role='student', is_active=True).count()
-        topics_published = visible_topics().count()
-        completed = StudentProgress.objects.filter(status='completed').count()
-        difficulty = [{'difficulty': r['question__difficulty'], 'submissions': r['n'], 'accepted': r['acc'],
-                       'success': pct(r['acc'], r['n'])}
-                      for r in subs.values('question__difficulty').annotate(
-                          n=Count('id'), acc=Count('id', filter=Q(status='Accepted')))]
-        return Response({
-            'topic_performance': topic_performance(subs, answers),
-            'problems': [{'id': p.id, 'title': p.title, 'difficulty': p.difficulty, 'attempts': p.attempts,
-                          'accepted': p.accepted, 'solvers': p.solvers, 'success': pct(p.accepted, p.attempts)}
-                         for p in problems],
-            'mcq_accuracy': pct(mcq.filter(is_correct=True).count(), mcq.count()),
-            'mcq_answered': mcq.count(),
-            'coding_success': pct(subs.filter(status='Accepted').count(), subs.count()),
-            'exams': exams,
-            'difficulty': difficulty,
-            'verdicts': verdict_breakdown(subs),
-            'activity': daily_activity(subs, 30),
-            'learning_completion': pct(completed, total_students * topics_published),
-        })
-
-
 def student_exam_history(student):
     services.close_expired(ExamAttempt.objects.filter(student=student))
     return [student_result(a) for a in closed_attempts().filter(student=student).select_related('exam').order_by('-submitted_at')]
@@ -163,11 +117,6 @@ def student_overview(student):
     by_diff = {d: 0 for d in ('Easy', 'Medium', 'Hard')}
     for q in Question.objects.filter(pk__in=solved_ids).values('difficulty'):
         by_diff[q['difficulty']] = by_diff.get(q['difficulty'], 0) + 1
-    topics = list(visible_topics())
-    prog = {p.topic_id: p.status for p in StudentProgress.objects.filter(student=student)}
-    counts = {'completed': 0, 'in_progress': 0, 'pending': 0}
-    for t in topics:
-        counts[prog.get(t.id, 'pending')] += 1
     attempts = closed_attempts().filter(student=student)
     exam_pcts = [float(a.score) / float(a.total_marks) * 100 for a in attempts if a.total_marks]
     return {
@@ -175,7 +124,6 @@ def student_overview(student):
         'total_problems': Question.objects.filter(is_active=True, in_library=True).count(),
         'submissions': subs.count(),
         'acceptance_rate': pct(subs.filter(status='Accepted').count(), subs.count()),
-        'learning': {**counts, 'total': len(topics), 'percent': round(pct(counts['completed'], len(topics)))},
         'exams_taken': attempts.count(),
         'exam_average_percent': round(sum(exam_pcts) / len(exam_pcts), 1) if exam_pcts else None,
         'activity': daily_activity(subs),
@@ -415,16 +363,6 @@ class StudentDashboardView(APIView):
         data['recent_submissions'] = [submission_brief(s) for s in
                                       Submission.objects.filter(student=student).select_related('question')[:6]]
         data['recent_results'] = student_exam_history(student)[:4]
-        # "Continue learning": most recently opened unfinished topic, else the first pending one.
-        current = (StudentProgress.objects.filter(student=student, status='in_progress', topic__in=visible_topics())
-                   .select_related('topic').order_by('-last_accessed_at').first())
-        topic = current.topic if current else None
-        if topic is None:
-            done = StudentProgress.objects.filter(student=student).values_list('topic_id', flat=True)
-            topic = visible_topics().exclude(pk__in=done).order_by('parent__order', 'order').first()
-        data['continue_topic'] = ({'id': topic.id, 'title': topic.title, 'description': topic.description,
-                                   'estimated_minutes': topic.estimated_minutes,
-                                   'started': current is not None} if topic else None)
         return Response(data)
 
 

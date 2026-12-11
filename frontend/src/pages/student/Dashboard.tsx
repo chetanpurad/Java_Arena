@@ -28,7 +28,6 @@ interface DashboardData {
   exams_taken: number; exam_average_percent: number | null;
   activity: { date: string; submissions: number; accepted: number }[];
   available_exams: ExamRow[]; upcoming_exams: ExamRow[]; recent_submissions: SubmissionBrief[]; recent_results: StudentResult[];
-  continue_topic: { id: number; title: string; description: string; estimated_minutes: number; started: boolean } | null;
 }
 
 const DIFFICULTIES: { key: string; cls: string }[] = [

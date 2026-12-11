@@ -1,4 +1,3 @@
-import bleach
 from rest_framework.throttling import SimpleRateThrottle
 
 from .models import AuditLog
@@ -19,27 +18,6 @@ def audit(request, action, target=None, summary='', **metadata):
         metadata=metadata,
         ip_address=client_ip(request),
     )
-
-
-# ---- HTML sanitisation for faculty-authored rich text -----------------------
-ALLOWED_TAGS = [
-    'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 's', 'code', 'pre',
-    'blockquote', 'ul', 'ol', 'li', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'span', 'mark',
-]
-ALLOWED_ATTRS = {
-    'a': ['href', 'title', 'target', 'rel'],
-    'img': ['src', 'alt', 'title', 'width', 'height'],
-    'code': ['class'],
-    'pre': ['class', 'data-output'],
-    'span': ['class'],
-    'th': ['colspan', 'rowspan'],
-    'td': ['colspan', 'rowspan'],
-}
-
-
-def clean_html(html):
-    return bleach.clean(html or '', tags=ALLOWED_TAGS, attributes=ALLOWED_ATTRS,
-                        protocols=['http', 'https', 'mailto'], strip=True)
 
 
 # ---- Throttles ----------------------------------------------------------------

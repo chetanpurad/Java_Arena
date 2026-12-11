@@ -3,7 +3,6 @@
 from django.conf import settings
 from django.db import migrations, models
 import django.db.models.deletion
-import learning.models
 
 
 class Migration(migrations.Migration):
@@ -85,7 +84,7 @@ class Migration(migrations.Migration):
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('title', models.CharField(max_length=160)),
                 ('kind', models.CharField(choices=[('pdf', 'PDF'), ('image', 'Image / diagram'), ('notes', 'Notes'), ('link', 'Link'), ('inline', 'Inline lesson image')], default='pdf', max_length=10)),
-                ('file', models.FileField(blank=True, null=True, upload_to=learning.models.material_path)),
+                ('file', models.FileField(blank=True, null=True, upload_to='materials/')),
                 ('original_name', models.CharField(blank=True, default='', max_length=255)),
                 ('size_bytes', models.PositiveIntegerField(default=0)),
                 ('url', models.URLField(blank=True, default='')),
