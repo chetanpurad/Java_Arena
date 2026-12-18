@@ -76,7 +76,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value: AuthValue = {
     user: me.data ?? null,
-    loading: me.isLoading,
+    // While the server cannot be reached we do not know who is signed in: keep waiting rather than
+    // sending a signed-in person to the sign-in page.
+    loading: me.isLoading || (me.data === undefined && me.error instanceof ApiError && me.error.status === 0),
     login: async (email, password, portal, remember, gate) => {
       const user = await api.post<User>('/api/auth/login/', { [portal === 'student' ? 'usn' : 'email']: email, password, portal, remember, gate });
       if (portal === 'faculty' && gate) rememberFacultyDoor(gate);

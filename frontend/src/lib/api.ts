@@ -3,6 +3,8 @@
  * no token is ever stored in JavaScript-accessible storage. Unsafe requests
  * carry the CSRF token from the `csrftoken` cookie in the X-CSRFToken header.
  */
+import { isOutage, serverStatus } from './server';
+
 export class ApiError extends Error {
   status: number;
   data: any;
@@ -87,10 +89,16 @@ async function request<T>(method: string, url: string, body?: unknown, params?: 
   try {
     res = await fetch(withParams(url, params), { method, headers, body: payload, credentials: 'same-origin' });
   } catch {
+    serverStatus.reportUnreachable();        // the waiting page takes over until the server answers
     throw new ApiError(0, null);
   }
+  const isJson = !!res.headers.get('content-type')?.includes('application/json');
+  if (isOutage(res.status, isJson)) {
+    serverStatus.reportUnreachable();
+    throw new ApiError(0, null);
+  }
+  serverStatus.reportReachable();
   if (res.status === 204) return undefined as T;
-  const isJson = res.headers.get('content-type')?.includes('application/json');
   const data = isJson ? await res.json().catch(() => null) : null;
   if (!res.ok) {
     // Session expired or signed out in another tab: let the auth layer react.

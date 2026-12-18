@@ -7,6 +7,7 @@ import App from './App';
 import { AuthProvider } from './lib/auth';
 import { ThemeProvider, useTheme } from './lib/theme';
 import { ApiError } from './lib/api';
+import { CrashBoundary, ServerWaiting } from './components/ServerWaiting';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -25,14 +26,20 @@ function ThemedToaster() {
   return <Toaster theme={resolved} position="bottom-right" richColors closeButton toastOptions={{ duration: 3500 }} />;
 }
 
+// Tells the loading screen in index.html that the site has started.
+(window as any).__javaarenaStarted = true;
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <BrowserRouter>
-          <AuthProvider>
-            <App />
-          </AuthProvider>
+          <CrashBoundary>
+            <AuthProvider>
+              <App />
+            </AuthProvider>
+          </CrashBoundary>
+          <ServerWaiting />
         </BrowserRouter>
         <ThemedToaster />
       </ThemeProvider>

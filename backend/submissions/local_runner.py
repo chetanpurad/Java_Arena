@@ -43,6 +43,11 @@ COMPILER_HEAP_MB = int(os.environ.get('LOCAL_RUNNER_COMPILER_HEAP_MB', '64'))
 COMPILER_UID = int(os.environ.get('COMPILER_UID', '10002'))
 STARTUP_ARCHIVE = os.path.join(JAVA_SUPPORT_DIR, 'startup.jsa')
 STARTUP_ON = os.environ.get('LOCAL_RUNNER_STARTUP_ARCHIVE', '1') == '1'
+# All test cases of a run share one start of Java (see java/Harness.java).
+HARNESS_DIR = os.path.join(JAVA_SUPPORT_DIR, 'harness')
+SHARED_ON = os.environ.get('LOCAL_RUNNER_SHARED_JAVA', '1') == '1'
+HARNESS_START_TIMEOUT = int(os.environ.get('LOCAL_RUNNER_JAVA_START_TIMEOUT_S', '60'))
+CLOCK_TICKS = os.sysconf('SC_CLK_TCK') if hasattr(os, 'sysconf') else 100
 CLASS_NAME = re.compile(r'^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$')
 CLEAN_ENV = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'LANG': 'C.UTF-8', 'HOME': '/tmp',
              'JAVA_HOME': os.environ.get('JAVA_HOME', '')}
@@ -345,38 +350,187 @@ def _execute(source, stdins, time_limit, memory_mb):
             return {'compile': {'ok': False, 'output': compile_out or 'Compilation failed.', 'time_ms': compile_ms}, 'runs': []}
 
         runs = []
-        for stdin in stdins:
-            for name in ('stdout', 'stderr', 'meta'):
-                try:
-                    os.remove(os.path.join(workdir, name))
-                except OSError:
-                    pass
-            script = (
-                f'{LIMITS}ulimit -t {time_limit}; '
-                f'/usr/bin/time -f "%e %U %S %M" -o meta timeout -k 1 {wall_limit} '
-                f'java -Xmx{heap}m -Xss8m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:MaxMetaspaceSize=64m {_startup_flags()} '
-                f'-cp out {shlex.quote(main_class)} > stdout 2> stderr')
-            code, killed = _run(script, workdir, stdin=stdin.encode(), wall=wall_limit + 10)
+        if SHARED_ON and os.path.isfile(os.path.join(HARNESS_DIR, 'Harness.class')):
             try:
-                elapsed, user, system, max_rss = _read(os.path.join(workdir, 'meta'), 400).strip().split('\n')[-1].split()
-                wall_ms, cpu_ms, memory_kb = int(float(elapsed) * 1000), int((float(user) + float(system)) * 1000), int(max_rss)
-            except (ValueError, IndexError):
-                wall_ms, cpu_ms, memory_kb = (wall_limit * 1000 if killed else 0), 0, 0
-            stderr = _read(os.path.join(workdir, 'stderr'), STDERR_LIMIT)
-            try:
-                out_size = os.path.getsize(os.path.join(workdir, 'stdout'))
-            except OSError:
-                out_size = 0
-            timed_out = (killed or cpu_ms >= time_limit * 1000 - 100
-                         or (code in (124, 137) and wall_ms >= wall_limit * 1000 - 300))
-            time_ms = cpu_ms
-            if timed_out:
-                time_ms = max(cpu_ms, time_limit * 1000) if cpu_ms >= time_limit * 1000 - 100 else wall_ms
-            oom = (not timed_out) and (code == 137 or 'java.lang.OutOfMemoryError' in stderr)
-            runs.append({'stdout': _read(os.path.join(workdir, 'stdout'), OUTPUT_LIMIT), 'stderr': stderr, 'exit_code': code,
-                         'time_ms': time_ms, 'memory_kb': memory_kb, 'timed_out': timed_out, 'oom': oom,
-                         'output_truncated': out_size > OUTPUT_LIMIT})
+                _run_cases_together(workdir, main_class, stdins, runs, heap, time_limit, wall_limit)
+            except _HarnessFailed as exc:
+                log.warning('Shared Java start unavailable (%s); running the remaining test cases one start each.', exc)
+        for stdin in stdins[len(runs):]:
+            runs.append(_run_case_alone(workdir, main_class, stdin, heap, time_limit, wall_limit))
         return {'compile': {'ok': True, 'output': compile_out, 'time_ms': compile_ms}, 'runs': runs}
     finally:
         _cleanup(workdir)
+
+
+def _java_flags(heap):
+    return f'-Xmx{heap}m -Xss8m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:MaxMetaspaceSize=64m {_startup_flags()}'
+
+
+def _outcome(workdir, code, killed, cpu_ms, wall_ms, memory_kb, time_limit, wall_limit):
+    """One test case's result, from what was measured and what the program left in stdout / stderr."""
+    stderr = _read(os.path.join(workdir, 'stderr'), STDERR_LIMIT)
+    try:
+        out_size = os.path.getsize(os.path.join(workdir, 'stdout'))
+    except OSError:
+        out_size = 0
+    timed_out = (killed or cpu_ms >= time_limit * 1000 - 100
+                 or (code in (124, 137) and wall_ms >= wall_limit * 1000 - 300))
+    time_ms = cpu_ms
+    if timed_out:
+        time_ms = max(cpu_ms, time_limit * 1000) if cpu_ms >= time_limit * 1000 - 100 else wall_ms
+    oom = (not timed_out) and (code == 137 or 'java.lang.OutOfMemoryError' in stderr)
+    return {'stdout': _read(os.path.join(workdir, 'stdout'), OUTPUT_LIMIT), 'stderr': stderr, 'exit_code': code,
+            'time_ms': time_ms, 'memory_kb': memory_kb, 'timed_out': timed_out, 'oom': oom,
+            'output_truncated': out_size > OUTPUT_LIMIT}
+
+
+def _clear_outputs(workdir):
+    for name in ('stdout', 'stderr', 'meta'):
+        try:
+            os.remove(os.path.join(workdir, name))
+        except OSError:
+            pass
+
+
+def _run_case_alone(workdir, main_class, stdin, heap, time_limit, wall_limit):
+    """One test case in its own start of Java (the fallback when the shared start cannot be used)."""
+    _clear_outputs(workdir)
+    script = (
+        f'{LIMITS}ulimit -t {time_limit}; '
+        f'/usr/bin/time -f "%e %U %S %M" -o meta timeout -k 1 {wall_limit} '
+        f'java {_java_flags(heap)} -cp out {shlex.quote(main_class)} > stdout 2> stderr')
+    code, killed = _run(script, workdir, stdin=stdin.encode(), wall=wall_limit + 10)
+    try:
+        elapsed, user, system, max_rss = _read(os.path.join(workdir, 'meta'), 400).strip().splitlines()[-1].split()
+        wall_ms, cpu_ms, memory_kb = int(float(elapsed) * 1000), int((float(user) + float(system)) * 1000), int(max_rss)
+    except (ValueError, IndexError):
+        wall_ms, cpu_ms, memory_kb = (wall_limit * 1000 if killed else 0), 0, 0
+    return _outcome(workdir, code, killed, cpu_ms, wall_ms, memory_kb, time_limit, wall_limit)
+
+
+class _HarnessFailed(Exception):
+    pass
+
+
+def _usage(pid):
+    """(CPU milliseconds used so far, peak memory in KB) of a process; either may be None when unknown."""
+    cpu = peak = None
+    try:
+        with open(f'/proc/{pid}/stat') as f:
+            fields = f.read().rsplit(')', 1)[1].split()
+        cpu = (int(fields[11]) + int(fields[12])) * 1000 // CLOCK_TICKS
+        with open(f'/proc/{pid}/status') as f:
+            for line in f:
+                if line.startswith('VmHWM:'):
+                    peak = int(line.split()[1])
+                    break
+    except (OSError, ValueError, IndexError):
+        pass
+    return cpu, peak
+
+
+def _run_cases_together(workdir, main_class, stdins, runs, heap, time_limit, wall_limit):
+    """
+    Run the test cases in as few starts of Java as possible (java/Harness.java), appending to `runs`.
+    A start of Java is reused until a test case ends it - the program called System.exit, was killed
+    for exceeding a limit, or left the process in a doubtful state - and then a fresh one takes over
+    with the next test case. Time and memory are measured and enforced here, from outside the program.
+    """
+    while len(runs) < len(stdins):
+        done_before = len(runs)
+        _harness_session(workdir, main_class, stdins, runs, heap, time_limit, wall_limit)
+        if len(runs) == done_before:
+            raise _HarnessFailed('no test case completed')
+
+
+def _harness_session(workdir, main_class, stdins, runs, heap, time_limit, wall_limit):
+    remaining = len(stdins) - len(runs)
+    script = (f'{LIMITS}ulimit -t {time_limit * remaining + 10}; exec java {_java_flags(heap)} '
+              f'-cp {shlex.quote(HARNESS_DIR)} Harness {shlex.quote(main_class)} 2> /dev/null')
+    proc = subprocess.Popen(['bash', '-c', script], cwd=workdir, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, bufsize=0, env=CLEAN_ENV, start_new_session=True, **_as_sandbox_user())
+    fd = proc.stdout.fileno()
+    pending = b''
+
+    def next_line(must_stop):
+        """The harness's next message; or 'timeout' (must_stop said so), 'eof' (Java ended) or 'garbage'."""
+        nonlocal pending
+        while b'\n' not in pending:
+            if must_stop():
+                return 'timeout'
+            if select.select([fd], [], [], 0.05)[0]:
+                chunk = os.read(fd, 4096)
+                if not chunk:
+                    return 'eof'
+                pending += chunk
+                if len(pending) > 256:
+                    return 'garbage'
+        line, pending = pending.split(b'\n', 1)
+        return line.decode('ascii', 'replace')
+
+    def ready(seconds):
+        deadline = time.monotonic() + seconds
+        return next_line(lambda: time.monotonic() > deadline) == 'R'
+
+    try:
+        if not ready(HARNESS_START_TIMEOUT):
+            raise _HarnessFailed('Java did not start')
+        while len(runs) < len(stdins):
+            data = stdins[len(runs)].encode()
+            _clear_outputs(workdir)
+            cpu_start, peak = _usage(proc.pid)
+            seen = {'cpu': cpu_start or 0, 'peak': peak or 0}
+            cpu_start = cpu_start or 0
+            began = time.monotonic()
+
+            def measure():
+                cpu, peak = _usage(proc.pid)
+                if cpu is not None:
+                    seen['cpu'] = max(seen['cpu'], cpu)
+                if peak is not None:
+                    seen['peak'] = max(seen['peak'], peak)
+
+            def over_limit():
+                measure()
+                return seen['cpu'] - cpu_start >= time_limit * 1000 or time.monotonic() - began >= wall_limit
+
+            try:
+                message = struct.pack('>i', len(data)) + data
+                while message:
+                    message = message[proc.stdin.write(message):]
+            except OSError:
+                pass                                   # Java has gone; next_line reports it as 'eof'
+            line = next_line(over_limit)
+            measure()                                  # still readable just after the process ends
+            wall_ms = int((time.monotonic() - began) * 1000)
+            cpu_ms = seen['cpu'] - cpu_start
+            finished = re.fullmatch(r'D (-?\d{1,5})', line)
+            killed = False
+            if finished:
+                code = int(finished.group(1))
+            elif line == 'timeout':
+                code, killed = 137, True
+            elif line == 'eof':
+                # The program ended Java itself (System.exit) or Java was killed (out of memory, CPU limit).
+                try:
+                    status = proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    status = 1
+                code = 128 - status if status < 0 else status
+            else:
+                code = 1                               # the program wrote to the harness's own channel
+            runs.append(_outcome(workdir, code, killed, cpu_ms, wall_ms, seen['peak'], time_limit, wall_limit))
+            if not finished or (len(runs) < len(stdins) and not ready(HARNESS_START_TIMEOUT)):
+                return                                 # this start of Java is over; the caller starts another if needed
+    finally:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        for stream in (proc.stdin, proc.stdout):
+            try:
+                stream.close()
+            except OSError:
+                pass
+        proc.wait()
 
