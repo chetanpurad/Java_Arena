@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 import { AlertTriangle, ChevronLeft, ChevronRight, Loader2, Search, X, type LucideIcon } from 'lucide-react';
 import { cn, initials, type Tone } from '@/lib/utils';
 import { errorMessage } from '@/lib/api';
+import { CountUp } from './motion';
 
 // ---- Feedback ------------------------------------------------------------------
 export function Spinner({ className }: { className?: string }) {
@@ -245,7 +246,7 @@ export function Stat({ label, value, hint, icon: Icon, tone = 'neutral' }: { lab
         <span className="eyebrow">{label}</span>
         {Icon && <span className={cn('grid h-8 w-8 place-items-center rounded-md border border-ink/70', tones[tone])}><Icon className="h-4 w-4" /></span>}
       </div>
-      <div className="tabular mt-2 text-[2rem] font-extrabold leading-none tracking-tight">{value}</div>
+      <div className="tabular mt-2 text-[2rem] font-extrabold leading-none tracking-tight"><CountUp value={value} /></div>
       {hint && <div className="mt-2 text-xs text-dim">{hint}</div>}
     </Card>
   );
@@ -270,9 +271,12 @@ export function Avatar({ name, className }: { name?: string; className?: string 
 
 export function ProgressBar({ value, className, tone = 'accent' }: { value: number; className?: string; tone?: 'accent' | 'success' }) {
   const v = Math.max(0, Math.min(100, value || 0));
+  // The bar starts empty and fills to its value.
+  const [width, setWidth] = useState(0);
+  useEffect(() => { const f = requestAnimationFrame(() => setWidth(v)); return () => cancelAnimationFrame(f); }, [v]);
   return (
     <div className={cn('h-2 w-full overflow-hidden rounded-full border border-ink bg-surface', className)} role="progressbar" aria-valuenow={v} aria-valuemin={0} aria-valuemax={100}>
-      <div className={cn('h-full border-r border-ink transition-all duration-500', v <= 0 && 'border-r-0', tone === 'success' ? 'bg-success' : 'bg-accent')} style={{ width: `${v}%` }} />
+      <div className={cn('h-full border-r border-ink transition-[width] duration-1000 ease-out', v <= 0 && 'border-r-0', tone === 'success' ? 'bg-success' : 'bg-accent')} style={{ width: `${width}%` }} />
     </div>
   );
 }

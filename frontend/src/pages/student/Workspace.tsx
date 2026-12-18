@@ -10,6 +10,7 @@ import { cn, formatMemory, timeAgo } from '@/lib/utils';
 import { Alert, Button, Checkbox, ConfirmDialog, EmptyState, ErrorState, IconButton, Segmented, Select, Skeleton, Spinner, Tabs, Textarea } from '@/components/ui';
 import ResultPanel, { VerdictBadge, type ExecResult } from '@/components/ResultPanel';
 import Celebration from '@/components/Celebration';
+import { ChallengeIntro } from '@/components/motion';
 import { useRunQueue } from '@/lib/runQueue';
 import type { CodeEditorHandle } from '@/components/CodeEditor';
 import ProblemDescription, { IOBlock, visibleCases, type ProblemDetail } from './ProblemDescription';
@@ -85,6 +86,9 @@ export default function Workspace() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [pendingLoad, setPendingLoad] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState<number | null>(null);
+  // The challenge is typed out on a dark screen before the editor opens (Enter skips it).
+  const [intro, setIntro] = useState(true);
+  useEffect(() => setIntro(true), [problemId]);
   const queue = useRunQueue();
   const [split, setSplit] = useState(32);      // the editor gets about two thirds of the width
   const editorRef = useRef<CodeEditorHandle>(null);
@@ -157,7 +161,10 @@ export default function Workspace() {
   const hunt = p.kind === 'debug';
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
+      {intro && <ChallengeIntro key={problemId} number={p.id} title={p.title} hunt={hunt} bugs={p.bug_count}
+        meta={[p.difficulty, p.topic?.title, `${cases.length + p.hidden_test_case_count} test cases`].filter(Boolean).join(' · ')}
+        onDone={() => { setIntro(false); editorRef.current?.focus?.(); }} />}
       <div className="flex shrink-0 items-center gap-2 border-b bg-surface px-3 py-2">
         <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => navigate('/student/challenges')}>Challenges</Button>
         <span className="hidden truncate text-sm font-medium sm:block">{p.title}</span>

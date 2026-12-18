@@ -123,7 +123,7 @@ export default function ExamResults() {
                   <Button variant="primary" icon={Download} onClick={exportXlsx} loading={exporting} disabled={data.attempts.length === 0}>Export results (.xlsx)</Button>
                 </>} />
 
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+              <div className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                 <Stat label="Students attempted" value={summary.students_attempted} icon={Users} />
                 <Stat label="Average marks" value={num(summary.average)} hint={`of ${num(exam.total_marks)}`} icon={Award} tone="accent" />
                 <Stat label="Highest" value={num(summary.highest)} icon={TrendingUp} tone="success" />

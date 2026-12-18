@@ -193,5 +193,5 @@ export function AppShell({ area }: { area: 'faculty' | 'student' }) {
 
 /** Standard padded page container. Full-bleed screens (code workspace, learn) skip it. */
 export function Page({ children, className, wide }: { children: ReactNode; className?: string; wide?: boolean }) {
-  return <div className={cn('mx-auto w-full animate-fade-in px-4 py-6 sm:px-6 lg:px-8', wide ? 'max-w-[90rem]' : 'max-w-6xl', className)}>{children}</div>;
+  return <div className={cn('mx-auto w-full animate-[rise_420ms_cubic-bezier(0.2,0.8,0.2,1)_both] px-4 py-6 sm:px-6 lg:px-8', wide ? 'max-w-[90rem]' : 'max-w-6xl', className)}>{children}</div>;
 }

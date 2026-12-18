@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
 import { errorMessage } from '@/lib/api';
 import { homeFor, useAuth } from '@/lib/auth';
 import { Alert, Button, Checkbox, Field, Input } from '@/components/ui';
+import { FallingDots, playWelcome } from '@/components/motion';
 import { AuthLayout, PasswordInput } from './AuthLayout';
 
 export default function Login({ portal, gate }: { portal: 'student' | 'faculty'; gate?: string }) {
@@ -16,11 +16,14 @@ export default function Login({ portal, gate }: { portal: 'student' | 'faculty';
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
+  // Each refused sign-in plays the animation again: the form shakes and the typed dots fall out of the field.
+  const [denied, setDenied] = useState<{ key: number; dots: number } | null>(null);
+  const passwordBox = useRef<HTMLDivElement>(null);
 
   const isStudent = portal === 'student';
   const idValid = isStudent ? email.trim().length >= 3 : /^\S+@\S+\.\S+$/.test(email);
   const emailError = touched && !idValid ? (isStudent ? 'Enter your USN.' : 'Enter a valid email address.') : '';
-  const passwordError = touched && !password ? 'Enter your password.' : '';
+  const passwordError = touched && !password && !denied ? 'Enter your password.' : '';
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -30,11 +33,14 @@ export default function Login({ portal, gate }: { portal: 'student' | 'faculty';
     setBusy(true);
     try {
       const user = await login(email.trim(), password, portal, remember, gate);
-      toast.success(`Welcome back, ${user.full_name.split(' ')[0]}`);
+      playWelcome(user.full_name.split(' ')[0]);
       const from = (location.state as { from?: string } | null)?.from;
       navigate(from && from.startsWith(homeFor(user)) ? from : homeFor(user), { replace: true });
     } catch (err) {
       setError(errorMessage(err));
+      setDenied({ key: Date.now(), dots: password.length });
+      setPassword('');
+      passwordBox.current?.querySelector('input')?.focus();
     } finally {
       setBusy(false);
     }
@@ -42,20 +48,23 @@ export default function Login({ portal, gate }: { portal: 'student' | 'faculty';
 
   const isFaculty = portal === 'faculty';
   return (
-    <AuthLayout portal={portal}
+    <AuthLayout portal={portal} deniedKey={denied?.key}
       title={isFaculty ? 'Faculty sign in' : 'Sign in to JavaArena'}
       subtitle={isFaculty ? 'Manage your question bank, examinations and results.' : 'Use your USN to practise Java and take examinations.'}
       footer={isFaculty
         ? <>Faculty accounts are created by invitation. <br />Are you a student? <Link to="/login" className="font-medium text-accent-text hover:underline">Student sign in</Link></>
         : <>New here? <Link to="/register" className="font-medium text-accent-text hover:underline">Create a student account</Link></>}>
-      <form onSubmit={submit} className="space-y-4" noValidate>
+      <form key={denied?.key ?? 0} onSubmit={submit} className={denied ? 'shake space-y-4' : 'space-y-4'} noValidate>
         {error && <Alert tone="danger" title="Couldn't sign you in">{error}</Alert>}
         <Field label={isStudent ? 'USN' : 'Email'} error={emailError}>
           <Input type={isStudent ? 'text' : 'email'} name="identifier" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(isStudent ? e.target.value.toUpperCase() : e.target.value)}
             placeholder={isFaculty ? 'you@college.edu' : '01FE25BCA000'} invalid={!!emailError} className={isStudent ? 'uppercase' : undefined} />
         </Field>
         <Field label="Password" error={passwordError}>
-          <PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} invalid={!!passwordError} />
+          <div ref={passwordBox} className="relative">
+            <PasswordInput autoComplete="current-password" autoFocus={!!denied} value={password} onChange={(e) => setPassword(e.target.value)} invalid={!!passwordError || (!!denied && !password)} />
+            {denied && <FallingDots key={denied.key} count={denied.dots} />}
+          </div>
         </Field>
         <div className="flex items-center justify-between">
           <Checkbox label="Remember me" checked={remember} onChange={(e) => setRemember(e.target.checked)} />

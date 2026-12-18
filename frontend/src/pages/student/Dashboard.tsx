@@ -62,7 +62,7 @@ export default function Dashboard() {
       <PageHeader title={`Welcome back, ${first}`} description="Your Java practice and examinations at a glance."
         actions={<Link to="/student/challenges"><Button variant="primary" icon={Code2}>Practice coding</Button></Link>} />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Problems solved" value={<>{d.solved}<span className="text-base font-normal text-faint"> / {d.total_problems}</span></>} icon={CheckCircle2} tone="success" hint={`${d.submissions} submissions in total`} />
         <Stat label="Acceptance rate" value={`${d.acceptance_rate}%`} icon={Percent} tone="accent" hint="Accepted submissions" />
         <Stat label="Examinations taken" value={d.exams_taken} icon={ClipboardList} tone="info" />

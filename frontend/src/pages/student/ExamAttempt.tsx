@@ -23,6 +23,7 @@ import { Logo } from '@/components/AppShell';
 import { CodeBlockView, Prose } from '@/components/RichText';
 import ResultPanel, { type ExecResult } from '@/components/ResultPanel';
 import Celebration from '@/components/Celebration';
+import { AlarmFlash, MonitorChip, MonitorIntro, WatchRadar } from '@/components/motion';
 import { useRunQueue } from '@/lib/runQueue';
 import type { CodeEditorHandle } from '@/components/CodeEditor';
 import ProblemDescription, { type ProblemDetail } from './ProblemDescription';
@@ -64,7 +65,9 @@ function Finished({ attemptId, initial }: { attemptId: string; initial: Result }
   return (
     <div className="grid min-h-screen place-items-center bg-bg p-4">
       <Card className="w-full max-w-md animate-scale-in p-8 text-center">
-        <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-success-soft text-success"><CheckCircle2 className="h-6 w-6" /></span>
+        {r.malpractice
+          ? <span className="stamp mx-auto inline-block rounded-md border-[3px] border-danger px-3 py-1 text-lg font-extrabold uppercase tracking-widest text-danger">Malpractice</span>
+          : <span className="stamp mx-auto grid h-12 w-12 place-items-center rounded-full border border-ink bg-accent text-accent-fg"><CheckCircle2 className="h-6 w-6" /></span>}
         <h1 className="mt-4 text-lg font-semibold">Examination submitted</h1>
         <p className="mt-1 text-sm text-dim">{r.exam.title}</p>
         {r.malpractice ? (
@@ -122,6 +125,8 @@ export default function ExamAttempt() {
   const [violations, setViolations] = useState(0);
   const [duplicateTab, setDuplicateTab] = useState(false);
   const [celebrate, setCelebrate] = useState<number | null>(null);
+  const [watchIntro, setWatchIntro] = useState<'waiting' | 'playing' | 'done'>('waiting');      // "Monitoring is on" screen
+  const [alarm, setAlarm] = useState(0);      // red flash each time a violation is recorded
   const queue = useRunQueue();
   const armed = useRef(false);            // proctoring starts once the student has entered the examination
   const lastMinor = useRef<Record<string, number>>({});
@@ -280,6 +285,7 @@ export default function ExamAttempt() {
     try {
       const res = await api.post<{ violations: number; limit: number; terminated: boolean }>(`/api/exams/attempts/${attemptId}/event/`, { type: kind });
       setViolations(res.violations);
+      setAlarm((n) => n + 1);
       if (res.terminated) {
         closed.current = true;
         localStorage.removeItem(storageKey);
@@ -361,6 +367,10 @@ export default function ExamAttempt() {
       window.removeEventListener('offline', onOffline);
     };
   }, [attempt.data?.status, finished, attemptId, flush, needFullscreen, report]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The first time the questions are on screen, show that monitoring has started.
+  const onScreen = attempt.data?.status === 'in_progress' && !finished && (!needFullscreen || isFullscreen);
+  useEffect(() => { if (onScreen) setWatchIntro((w) => (w === 'waiting' ? 'playing' : w)); }, [onScreen]);
 
   if (attempt.isLoading) return <div className="grid h-screen place-items-center"><Spinner className="h-6 w-6" /></div>;
   if (attempt.isError || !attempt.data) {
@@ -473,7 +483,9 @@ export default function ExamAttempt() {
 
   return (
     <div className="flex h-screen flex-col bg-bg">
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b bg-surface px-4">
+      {watchIntro === 'playing' && !gated && <MonitorIntro onDone={() => setWatchIntro('done')} />}
+      {alarm > 0 && <AlarmFlash key={alarm} />}
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-ink bg-surface px-4">
         <Logo className="hidden sm:inline-flex" />
         <span className="hidden h-5 w-px bg-border sm:block" />
         <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{exam.title}</h1>
@@ -482,6 +494,7 @@ export default function ExamAttempt() {
           {saveState === 'saving' && <><Loader2 className="h-3.5 w-3.5 animate-spin" />Saving...</>}
           {saveState === 'offline' && <><CloudOff className="h-3.5 w-3.5" />Offline - will retry</>}
         </span>
+        <MonitorChip />
         {violations > 0 && (
           <span className="flex items-center gap-1.5 rounded-md border border-danger/40 bg-danger-soft px-2 py-1 text-xs font-semibold text-danger" title="Recorded rule violations">
             <ShieldAlert className="h-3.5 w-3.5" />{limit ? `Warnings ${violations}/${limit}` : `Warnings ${violations}`}
@@ -505,12 +518,12 @@ export default function ExamAttempt() {
       {gated ? (
         <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto p-4">
           <Card className="w-full max-w-lg animate-scale-in p-8">
-            <span className="grid h-11 w-11 place-items-center rounded-xl bg-accent-soft text-accent-text"><Maximize className="h-5 w-5" /></span>
-            <h2 className="mt-4 text-lg font-semibold">{armed.current ? 'Return to full screen to continue' : 'This examination runs in full screen'}</h2>
+            <WatchRadar size={52} className="text-fg" />
+            <h2 className="mt-4 text-2xl font-extrabold">{armed.current ? 'Return to full screen to continue' : 'This examination runs in full screen'}</h2>
             <p className="mt-1.5 text-sm text-dim">
               {armed.current ? 'You left full-screen mode. This has been recorded. The timer is still running.' : 'The questions appear once you enter full-screen mode. The timer has already started.'}
             </p>
-            <ul className="mt-5 space-y-2 text-[0.8125rem] text-dim">
+            <ul className="stagger mt-5 space-y-2 text-[0.8125rem] text-dim">
               <li className="flex gap-2"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />Leaving full screen, switching tabs or windows, and opening this examination twice are recorded as violations.</li>
               <li className="flex gap-2"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />Copy, paste, right-click and developer tools are disabled.</li>
               {limit > 0 && <li className="flex gap-2"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />

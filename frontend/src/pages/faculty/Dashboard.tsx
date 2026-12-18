@@ -77,7 +77,7 @@ export default function Dashboard() {
         <Card><ErrorState error={query.error} onRetry={() => query.refetch()} /></Card>
       ) : (
         <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Stat label="Registered students" value={data.totals.students} icon={Users} hint="All student accounts" />
             <Stat label="Active students" value={data.totals.active_students} icon={UserCheck} tone="success" hint="Seen in the last 7 days" />
             <Stat label="Coding questions" value={data.totals.coding_questions} icon={Code2} tone="info" hint={`${data.totals.submissions} submissions so far`} />

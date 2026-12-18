@@ -90,6 +90,76 @@
 .hljs-type, .hljs-params { color: #c8c8d0; }
 .hljs-meta, .hljs-annotation { color: #c792ea; }
 
+/* ---- Animations (see components/motion.tsx) ---------------------------------------- */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+/* Children appear one after another. */
+.stagger > * { animation: rise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.stagger > *:nth-child(2) { animation-delay: 70ms; }
+.stagger > *:nth-child(3) { animation-delay: 140ms; }
+.stagger > *:nth-child(4) { animation-delay: 210ms; }
+.stagger > *:nth-child(5) { animation-delay: 280ms; }
+.stagger > *:nth-child(6) { animation-delay: 350ms; }
+.stagger > *:nth-child(n + 7) { animation-delay: 420ms; }
+
+/* The lime marker is drawn across the word. */
+@keyframes marker-draw { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
+.marker-draw { background-repeat: no-repeat; animation: marker-draw 700ms 500ms cubic-bezier(0.6, 0, 0.2, 1) both; }
+
+/* Typing caret */
+@keyframes caret-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+.type-caret { display: inline-block; width: 0.55em; height: 1.05em; margin-left: 2px; vertical-align: text-bottom; background: #d1f94a; animation: caret-blink 900ms steps(1) infinite; }
+.bug-squiggle { color: #fca5a5; text-decoration: underline wavy #f87171; text-underline-offset: 4px; }
+@keyframes bug-wiggle { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } }
+.bug-wiggle { animation: bug-wiggle 600ms ease-in-out infinite; }
+
+/* Wrong password */
+@keyframes shake { 10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); } 30%, 50%, 70% { transform: translateX(-8px); } 40%, 60% { transform: translateX(8px); } }
+.shake { animation: shake 520ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+@keyframes dot-fall {
+  0% { transform: translate(0, -50%) rotate(0); opacity: 1; animation-timing-function: cubic-bezier(0.5, 0, 1, 0.6); }
+  55% { transform: translate(calc(var(--dx) * 0.6), var(--drop)) rotate(calc(var(--rot) * 0.6)); opacity: 1; animation-timing-function: cubic-bezier(0, 0.5, 0.5, 1); }
+  72% { transform: translate(calc(var(--dx) * 0.8), calc(var(--drop) - 26px)) rotate(calc(var(--rot) * 0.8)); opacity: 1; animation-timing-function: cubic-bezier(0.5, 0, 1, 0.6); }
+  100% { transform: translate(var(--dx), calc(var(--drop) + 8px)) rotate(var(--rot)); opacity: 0; }
+}
+.falling-dot { animation: dot-fall 1000ms both; }
+@keyframes denied-flash { 0%, 100% { background-color: transparent; } 30% { background-color: rgb(239 68 68 / 0.22); } }
+.denied-flash { animation: denied-flash 700ms ease-out both; }
+
+/* Welcome curtain: rises over the screen, holds, then lifts away. */
+@keyframes curtain { 0% { transform: translateY(100%); } 10% { transform: none; } 80% { transform: none; } 100% { transform: translateY(-100%); } }
+.welcome-curtain { animation: curtain 2300ms cubic-bezier(0.7, 0, 0.2, 1) both; }
+@keyframes bar-fill { from { width: 0; } to { width: 100%; } }
+.welcome-bar { animation: bar-fill 1500ms 250ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+
+/* Challenge intro */
+.challenge-intro { transition: transform 420ms cubic-bezier(0.7, 0, 0.2, 1); cursor: pointer; }
+.challenge-intro-out { transform: translateY(-100%); }
+@keyframes start-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(209 249 74 / 0.55); } 60% { box-shadow: 0 0 0 12px rgb(209 249 74 / 0); } }
+.start-pulse { animation: start-pulse 1200ms ease-out infinite; }
+
+/* Examination monitoring */
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+.watch-radar { border: 1px solid currentColor; }
+.watch-sweep { background: conic-gradient(from 0deg, transparent 0 70%, currentColor 100%); opacity: 0.45; animation: spin-slow 1800ms linear infinite; }
+@keyframes ring-out { from { transform: scale(1); opacity: 0.7; } to { transform: scale(1.7); opacity: 0; } }
+.watch-ring { border: 1px solid currentColor; animation: ring-out 1800ms ease-out infinite; }
+@keyframes eye-look { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+.watch-eye { animation: eye-look 2600ms ease-in-out infinite; }
+@keyframes rec-blink { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgb(239 68 68 / 0.6); } 50% { opacity: 0.35; box-shadow: 0 0 0 5px rgb(239 68 68 / 0); } }
+.rec-dot { animation: rec-blink 1300ms ease-in-out infinite; }
+@keyframes monitor-in { from { opacity: 0; } to { opacity: 1; } }
+.monitor-intro { animation: monitor-in 250ms ease-out both; cursor: pointer; }
+@keyframes scanline { from { transform: translateY(-100%); } to { transform: translateY(100vh); } }
+.monitor-scanline { background: linear-gradient(to bottom, transparent, rgb(209 249 74 / 0.16), transparent); animation: scanline 1700ms linear infinite; }
+@keyframes line-in { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+.monitor-line { animation: line-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.monitor-bar { animation: bar-fill 3000ms 200ms linear both; }
+@keyframes alarm { 0% { box-shadow: inset 0 0 0 0 rgb(239 68 68 / 0); } 15%, 45%, 75% { box-shadow: inset 0 0 0 10px rgb(239 68 68 / 0.9), inset 0 0 90px rgb(239 68 68 / 0.45); } 30%, 60% { box-shadow: inset 0 0 0 4px rgb(239 68 68 / 0.4); } 100% { box-shadow: inset 0 0 0 0 rgb(239 68 68 / 0); } }
+.alarm-flash { animation: alarm 1400ms ease-out both; }
+/* A rubber stamp slammed onto the page. */
+@keyframes stamp { 0% { transform: scale(2.6) rotate(-14deg); opacity: 0; } 55% { transform: scale(0.92) rotate(-4deg); opacity: 1; } 75% { transform: scale(1.06) rotate(-6deg); } 100% { transform: scale(1) rotate(-5deg); opacity: 1; } }
+.stamp { animation: stamp 520ms 250ms cubic-bezier(0.3, 0, 0.2, 1) both; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
