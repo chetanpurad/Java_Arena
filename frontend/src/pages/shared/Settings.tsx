@@ -126,9 +126,9 @@ export default function Settings() {
             {THEMES.map((t) => (
               <button key={t.value} type="button" onClick={() => setTheme(t.value)} aria-pressed={theme === t.value}
                 className={cn('flex items-center gap-3 rounded-lg border px-4 py-3 text-left text-sm font-medium transition-colors',
-                  theme === t.value ? 'border-accent bg-accent-soft/50 text-fg' : 'border-strong hover:bg-subtle')}>
-                <t.icon className="h-4 w-4 text-dim" />{t.label}
-                {theme === t.value && <CheckCircle2 className="ml-auto h-4 w-4 text-accent" />}
+                  theme === t.value ? 'border-ink bg-accent text-accent-fg' : 'border-strong hover:bg-subtle')}>
+                <t.icon className="h-4 w-4" />{t.label}
+                {theme === t.value && <CheckCircle2 className="ml-auto h-4 w-4" />}
               </button>
             ))}
           </div>

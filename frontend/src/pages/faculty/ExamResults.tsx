@@ -101,7 +101,7 @@ export default function ExamResults() {
   const SortTh = ({ k, children, right }: { k: SortKey; children: string; right?: boolean }) => (
     <Th className={right ? 'text-right' : ''} aria-sort={sort.key === k ? (sort.asc ? 'ascending' : 'descending') : 'none'}>
       <button type="button" onClick={() => sortBy(k)} className="inline-flex items-center gap-1 uppercase tracking-wider hover:text-fg">
-        {children}<ArrowUpDown className={`h-3 w-3 ${sort.key === k ? 'text-accent' : ''}`} />
+        {children}<ArrowUpDown className={`h-3 w-3 ${sort.key === k ? 'text-fg' : ''}`} />
       </button>
     </Th>
   );

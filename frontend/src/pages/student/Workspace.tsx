@@ -180,7 +180,7 @@ export default function Workspace() {
         </section>
 
         <div onPointerDown={startDrag} role="separator" aria-orientation="vertical" aria-label="Resize panels"
-          className="hidden w-1 shrink-0 cursor-col-resize bg-border transition-colors hover:bg-accent lg:block" />
+          className="hidden w-1 shrink-0 cursor-col-resize bg-border transition-colors hover:bg-fg lg:block" />
 
         {/* RIGHT: editor + output */}
         <section className={cn('min-h-0 min-w-0 flex-1 flex-col lg:flex', mobileView === 'code' ? 'flex' : 'hidden')}>

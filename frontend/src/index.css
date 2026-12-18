@@ -2,66 +2,69 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Design tokens. Neutral zinc foundation with a single orange accent. */
+/* Design tokens: "paper and ink". Warm paper pages, near-black ink outlines, one lime accent.
+   --ink is the outline colour of cards, buttons and fields; --border is for quiet dividers. */
 :root {
-  --bg: 250 250 250;
+  --bg: 248 248 241;
   --surface: 255 255 255;
-  --subtle: 244 244 245;
-  --muted: 228 228 231;
-  --border: 228 228 231;
-  --border-strong: 212 212 216;
-  --fg: 24 24 27;
-  --fg-dim: 82 82 91;
-  --fg-faint: 138 138 148;
-  --accent: 234 88 12;
-  --accent-fg: 255 255 255;
-  --accent-soft: 255 237 213;
-  --accent-text: 194 65 12;
-  --success: 22 163 74;
+  --subtle: 240 240 230;
+  --muted: 226 227 215;
+  --border: 216 218 206;
+  --border-strong: 182 185 174;
+  --ink: 37 38 31;
+  --fg: 25 27 22;
+  --fg-dim: 85 87 79;
+  --fg-faint: 128 131 119;
+  --accent: 209 249 74;
+  --accent-fg: 21 23 13;
+  --accent-soft: 236 252 190;
+  --accent-text: 62 92 10;
+  --success: 21 128 61;
   --success-soft: 220 252 231;
-  --warning: 202 138 4;
+  --warning: 161 98 7;
   --warning-soft: 254 249 195;
-  --danger: 220 38 38;
+  --danger: 200 30 30;
   --danger-soft: 254 226 226;
-  --info: 37 99 235;
+  --info: 29 78 216;
   --info-soft: 219 234 254;
-  --editor: 24 24 27;
+  --editor: 21 23 18;
   color-scheme: light;
 }
 
 .dark {
-  --bg: 9 9 11;
-  --surface: 20 20 23;
-  --subtle: 32 32 36;
-  --muted: 46 46 51;
-  --border: 39 39 42;
-  --border-strong: 63 63 70;
-  --fg: 244 244 245;
-  --fg-dim: 170 170 180;
-  --fg-faint: 113 113 122;
-  --accent: 249 115 22;
-  --accent-fg: 255 255 255;
-  --accent-soft: 67 28 8;
-  --accent-text: 253 186 116;
-  --success: 34 197 94;
-  --success-soft: 12 48 26;
+  --bg: 16 17 13;
+  --surface: 24 26 21;
+  --subtle: 34 36 29;
+  --muted: 50 52 43;
+  --border: 46 48 40;
+  --border-strong: 74 77 65;
+  --ink: 104 108 92;
+  --fg: 245 246 236;
+  --fg-dim: 178 181 166;
+  --fg-faint: 122 125 111;
+  --accent: 209 249 74;
+  --accent-fg: 21 23 13;
+  --accent-soft: 46 58 12;
+  --accent-text: 209 249 74;
+  --success: 74 222 128;
+  --success-soft: 14 46 26;
   --warning: 234 179 8;
   --warning-soft: 56 43 6;
   --danger: 248 113 113;
   --danger-soft: 69 16 16;
   --info: 96 165 250;
   --info-soft: 18 38 76;
-  --editor: 14 14 16;
+  --editor: 12 13 10;
   color-scheme: dark;
 }
 
 @layer base {
   * { @apply border-border; }
   html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-  body { @apply bg-bg text-fg font-sans text-sm; font-feature-settings: 'cv11', 'ss01'; }
-  ::selection { background: rgb(var(--accent) / 0.25); }
-  :focus-visible { outline: 2px solid rgb(var(--accent) / 0.6); outline-offset: 2px; }
-  h1, h2, h3, h4 { @apply tracking-tight; }
+  body { @apply bg-bg text-fg font-sans text-sm; }
+  ::selection { background: rgb(var(--accent) / 0.7); color: rgb(var(--accent-fg)); }
+  :focus-visible { outline: 2px solid rgb(var(--fg)); outline-offset: 2px; }
+  h1, h2, h3, h4 { letter-spacing: -0.025em; }
   /* Thin, unobtrusive scrollbars */
   * { scrollbar-width: thin; scrollbar-color: rgb(var(--border-strong)) transparent; }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -71,10 +74,15 @@
 @layer components {
   .skeleton { @apply animate-pulse rounded-md bg-muted/70; }
   .tabular { font-variant-numeric: tabular-nums; }
+  /* Lime marker stroke behind a word, as if drawn with a highlighter. */
+  .marker { background: linear-gradient(transparent 58%, rgb(var(--accent)) 58%, rgb(var(--accent)) 94%, transparent 94%); padding: 0 0.08em; }
+  .dark .marker { background: none; color: rgb(var(--accent)); }
+  /* Small capital label used above sections. */
+  .eyebrow { @apply text-2xs font-semibold uppercase text-dim; letter-spacing: 0.09em; }
 }
 
 /* highlight.js token colours for code blocks (dark surface in both themes) */
-.hljs-keyword, .hljs-literal, .hljs-built_in { color: #ff9d5c; }
+.hljs-keyword, .hljs-literal, .hljs-built_in { color: #d1f94a; }
 .hljs-string, .hljs-regexp { color: #a5d6a7; }
 .hljs-number { color: #f6c177; }
 .hljs-comment { color: #7c7c8a; font-style: italic; }

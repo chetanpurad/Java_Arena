@@ -105,8 +105,8 @@ export default function Challenges() {
           <Card className="p-5">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <div className="flex items-center gap-2 text-sm font-semibold"><Trophy className="h-4 w-4 text-accent" />Overall progress</div>
-                <div className="tabular mt-2 text-2xl font-semibold tracking-tight">{solved}<span className="text-base font-normal text-faint"> / {total} challenges solved</span></div>
+                <div className="flex items-center gap-2 text-sm font-semibold"><Trophy className="h-4 w-4 text-accent-text" />Overall progress</div>
+                <div className="tabular mt-2 text-[2rem] font-extrabold leading-none tracking-tight">{solved}<span className="text-base font-normal text-faint"> / {total} challenges solved</span></div>
               </div>
               <div className="tabular text-right text-sm text-dim">
                 <div className="text-2xl font-semibold text-fg">{pct(solved, total)}%</div>

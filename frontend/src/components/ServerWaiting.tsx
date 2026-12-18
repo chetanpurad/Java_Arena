@@ -26,11 +26,11 @@ export function WaitingPage({ seconds, title, children }: { seconds: number; tit
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   return (
     <div role="alert" aria-live="assertive" className="fixed inset-0 z-[200] grid place-items-center bg-bg p-6">
-      <div className="w-full max-w-md rounded-xl border bg-surface p-8 text-center shadow-card">
+      <div className="w-full max-w-md rounded-xl border border-ink bg-surface p-8 text-center">
         {offline
           ? <WifiOff className="mx-auto h-9 w-9 text-warning" aria-hidden />
-          : <Loader2 className="mx-auto h-9 w-9 animate-spin text-accent" aria-hidden />}
-        <h1 className="mt-5 text-lg font-semibold text-fg">{title ?? (offline ? 'No internet connection' : 'Please wait')}</h1>
+          : <Loader2 className="mx-auto h-9 w-9 animate-spin text-fg" aria-hidden />}
+        <h1 className="mt-5 text-2xl font-extrabold text-fg">{title ?? (offline ? 'No internet connection' : 'Please wait')}</h1>
         <p className="mt-2 text-sm leading-6 text-dim">
           {children ?? (offline
             ? 'This computer is not connected to the internet. Check the Wi-Fi or network cable.'
@@ -140,11 +140,11 @@ function CrashPage({ error }: { error: Error }) {
   if (gaveUp) {
     return (
       <div role="alert" className="fixed inset-0 z-[200] grid place-items-center bg-bg p-6">
-        <div className="w-full max-w-md rounded-xl border bg-surface p-8 text-center shadow-card">
+        <div className="w-full max-w-md rounded-xl border border-ink bg-surface p-8 text-center">
           <h1 className="text-lg font-semibold text-fg">This page could not be shown</h1>
           <p className="mt-2 text-sm leading-6 text-dim">Press the button to try again. If it keeps happening, tell your faculty what you were doing.</p>
           <button type="button" onClick={() => window.location.reload()}
-            className="mt-5 rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-fg hover:bg-accent/90">Try again</button>
+            className="mt-5 rounded-md border border-ink bg-accent px-4 py-2 text-sm font-semibold text-accent-fg hover:brightness-95">Try again</button>
         </div>
       </div>
     );

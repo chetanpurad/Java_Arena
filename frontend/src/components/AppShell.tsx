@@ -50,13 +50,13 @@ const STUDENT_NAV: NavGroup[] = [
 
 export function Logo({ className }: { className?: string }) {
   return (
-    <span className={cn('inline-flex items-center gap-2.5 font-semibold tracking-tight', className)}>
-      <span className="grid h-7 w-7 place-items-center rounded-lg bg-fg text-bg">
+    <span className={cn('inline-flex items-center gap-2 font-extrabold tracking-tight', className)}>
+      <span className="grid h-7 w-7 place-items-center rounded-md border border-ink bg-[#191b16] text-white">
         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
           <path d="M8 7l-5 5 5 5M16 7l5 5-5 5" /><path d="M13.5 5l-3 14" className="stroke-accent" />
         </svg>
       </span>
-      <span className="text-[0.95rem]">Java<span className="text-accent">Arena</span></span>
+      <span className="text-[1.0625rem]">Java<span className="marker">Arena</span></span>
     </span>
   );
 }
@@ -74,15 +74,15 @@ function Sidebar({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () =
     <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Main">
       {groups.map((group, i) => (
         <div key={i}>
-          {group.title && <div className="mb-1.5 px-2.5 text-2xs font-semibold uppercase tracking-wider text-faint">{group.title}</div>}
+          {group.title && <div className="eyebrow mb-1.5 px-2.5">{group.title}</div>}
           <ul className="space-y-0.5">
             {group.items.filter((item) => !item.adminOnly || user?.role === 'admin').map((item) => (
               <li key={item.to}>
                 <NavLink to={item.to} end={item.end} onClick={onNavigate}
-                  className={({ isActive }) => cn('group flex items-center gap-2.5 rounded-md px-2.5 py-[0.4rem] text-[0.8125rem] font-medium transition-colors',
-                    isActive ? 'bg-subtle text-fg' : 'text-dim hover:bg-subtle/70 hover:text-fg')}>
+                  className={({ isActive }) => cn('group flex items-center gap-2.5 rounded-md border px-2.5 py-[0.4rem] text-sm font-medium transition-colors',
+                    isActive ? 'border-ink bg-accent font-semibold text-accent-fg' : 'border-transparent text-dim hover:bg-subtle hover:text-fg')}>
                   {({ isActive }) => (<>
-                    <item.icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-accent' : 'text-faint group-hover:text-dim')} />
+                    <item.icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-accent-fg' : 'text-faint group-hover:text-dim')} />
                     {item.label}
                   </>)}
                 </NavLink>
@@ -132,15 +132,15 @@ export function AppShell({ area }: { area: 'faculty' | 'student' }) {
   };
 
   const brand = (
-    <div className="flex h-14 shrink-0 items-center justify-between border-b px-4">
+    <div className="flex h-14 shrink-0 items-center justify-between border-b border-ink px-4">
       <Link to={base}><Logo /></Link>
-      <span className="rounded-full border bg-subtle px-2 py-0.5 text-2xs font-medium uppercase tracking-wider text-dim">{area}</span>
+      <span className="rounded border border-strong px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wider text-dim">{area}</span>
     </div>
   );
 
   return (
     <div className={cn('flex h-screen overflow-hidden', area === 'student' && 'select-none')}>
-      <aside className={cn('hidden w-60 shrink-0 flex-col border-r bg-surface', !focusMode && 'lg:flex')}>
+      <aside className={cn('hidden w-60 shrink-0 flex-col border-r border-ink bg-bg', !focusMode && 'lg:flex')}>
         {brand}
         <Sidebar groups={groups} />
       </aside>
@@ -148,7 +148,7 @@ export function AppShell({ area }: { area: 'faculty' | 'student' }) {
       {drawer && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 animate-fade-in bg-black/50" onClick={() => setDrawer(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-64 animate-slide-up flex-col border-r bg-surface shadow-pop">
+          <aside className="absolute inset-y-0 left-0 flex w-64 animate-slide-up flex-col border-r border-ink bg-bg shadow-pop">
             {brand}
             <Sidebar groups={groups} onNavigate={() => setDrawer(false)} />
           </aside>
@@ -156,7 +156,7 @@ export function AppShell({ area }: { area: 'faculty' | 'student' }) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className={cn('h-14 shrink-0 items-center justify-between gap-3 border-b bg-surface/80 px-4 backdrop-blur', focusMode ? 'hidden' : 'flex')}>
+        <header className={cn('h-14 shrink-0 items-center justify-between gap-3 border-b border-ink bg-bg px-4', focusMode ? 'hidden' : 'flex')}>
           <div className="flex items-center gap-2">
             <IconButton icon={MenuIcon} label="Open navigation" className="lg:hidden" onClick={() => setDrawer(true)} />
             <Link to={base} className="lg:hidden"><Logo /></Link>
@@ -167,7 +167,7 @@ export function AppShell({ area }: { area: 'faculty' | 'student' }) {
               <button type="button" className="flex items-center gap-2.5 rounded-md py-1 pl-1 pr-2 transition-colors hover:bg-subtle" aria-label="Account menu">
                 <Avatar name={user?.full_name} className="h-7 w-7" />
                 <span className="hidden text-left sm:block">
-                  <span className="block max-w-[10rem] truncate text-[0.8125rem] font-medium leading-4">{user?.full_name}</span>
+                  <span className="block max-w-[10rem] truncate text-[0.8125rem] font-semibold leading-4">{user?.full_name}</span>
                   <span className="block text-2xs capitalize leading-4 text-faint">{user?.role}{user?.usn ? ` - ${user.usn}` : ''}</span>
                 </span>
               </button>}>

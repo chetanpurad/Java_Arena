@@ -4,7 +4,8 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, Res
 import { cn } from '@/lib/utils';
 import { ProgressBar } from './ui';
 
-const ACCENT = 'rgb(var(--accent))';
+// The lime itself is too pale to read on paper, so charts use its dark reading tone.
+const ACCENT = 'rgb(var(--accent-text))';
 const SUCCESS = 'rgb(var(--success))';
 const GRID = 'rgb(var(--border))';
 const TICK = { fill: 'rgb(var(--fg-faint))', fontSize: 11 };

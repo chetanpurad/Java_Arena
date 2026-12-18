@@ -60,20 +60,20 @@ function setup() {
   monaco.editor.defineTheme('javaarena-dark', {
     base: 'vs-dark', inherit: true,
     rules: [
-      { token: 'keyword', foreground: 'ff9d5c' }, { token: 'string', foreground: 'a5d6a7' },
+      { token: 'keyword', foreground: 'd1f94a' }, { token: 'string', foreground: 'a5d6a7' },
       { token: 'number', foreground: 'f6c177' }, { token: 'comment', foreground: '6e6e7a', fontStyle: 'italic' },
       { token: 'type', foreground: '82b1ff' }, { token: 'annotation', foreground: 'c792ea' },
     ],
     colors: {
-      'editor.background': '#0e0e10', 'editor.foreground': '#e4e4e7', 'editorLineNumber.foreground': '#52525b',
-      'editorLineNumber.activeForeground': '#a1a1aa', 'editor.lineHighlightBackground': '#18181b',
-      'editor.selectionBackground': '#f9731640', 'editorCursor.foreground': '#f97316', 'editorIndentGuide.background1': '#1f1f23',
-      'editorGutter.background': '#0e0e10', 'scrollbarSlider.background': '#3f3f4680',
+      'editor.background': '#0c0d0a', 'editor.foreground': '#e8e9df', 'editorLineNumber.foreground': '#5a5d50',
+      'editorLineNumber.activeForeground': '#b2b5a6', 'editor.lineHighlightBackground': '#181a15',
+      'editor.selectionBackground': '#d1f94a38', 'editorCursor.foreground': '#d1f94a', 'editorIndentGuide.background1': '#22241d',
+      'editorGutter.background': '#0c0d0a', 'scrollbarSlider.background': '#3f3f4680',
     },
   });
   monaco.editor.defineTheme('javaarena-light', {
-    base: 'vs', inherit: true, rules: [{ token: 'keyword', foreground: 'c2410c' }, { token: 'comment', foreground: '8a8a94', fontStyle: 'italic' }],
-    colors: { 'editor.background': '#ffffff', 'editor.lineHighlightBackground': '#f4f4f5', 'editorCursor.foreground': '#ea580c' },
+    base: 'vs', inherit: true, rules: [{ token: 'keyword', foreground: '3e5c0a', fontStyle: 'bold' }, { token: 'comment', foreground: '8a8a94', fontStyle: 'italic' }],
+    colors: { 'editor.background': '#ffffff', 'editor.lineHighlightBackground': '#f4f4ea', 'editorCursor.foreground': '#191b16', 'editor.selectionBackground': '#d1f94a90' },
   });
   monaco.languages.registerDocumentFormattingEditProvider('java', {
     provideDocumentFormattingEdits(model, options) {

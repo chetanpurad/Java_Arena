@@ -29,9 +29,9 @@ export function AuthLayout({ portal = 'student', title, subtitle, children, foot
         </div>
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-sm animate-slide-up">
-            <span className="mb-4 inline-block rounded-full border bg-subtle px-2.5 py-0.5 text-2xs font-semibold uppercase tracking-wider text-dim">{portal} portal</span>
-            <h1 className="text-2xl font-semibold">{title}</h1>
-            {subtitle && <p className="mt-1.5 text-sm text-dim">{subtitle}</p>}
+            <span className="eyebrow mb-4 inline-flex items-center gap-2"><span className="h-2 w-2 rounded-full border border-ink bg-accent" />{portal} portal</span>
+            <h1 className="text-[2rem] font-extrabold leading-tight">{title}</h1>
+            {subtitle && <p className="mt-2 text-[0.9375rem] text-dim">{subtitle}</p>}
             <div className="mt-7">{children}</div>
             {footer && <div className="mt-6 text-center text-sm text-dim">{footer}</div>}
           </div>
@@ -39,18 +39,18 @@ export function AuthLayout({ portal = 'student', title, subtitle, children, foot
         <p className="text-center text-xs text-faint">JavaArena - Java learning and coding assessment platform</p>
       </div>
 
-      <aside className="relative hidden overflow-hidden border-l bg-zinc-950 text-zinc-100 lg:flex lg:flex-col lg:justify-between lg:p-12">
+      <aside className="relative hidden overflow-hidden border-l border-ink bg-[#14160f] text-zinc-100 lg:flex lg:flex-col lg:justify-between lg:p-12">
         <div className="pointer-events-none absolute inset-0 opacity-[0.07]"
           style={{ backgroundImage: 'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)', backgroundSize: '44px 44px' }} />
-        <div className="relative rounded-xl border border-zinc-800 bg-zinc-900/70 font-mono text-[0.8rem] leading-6 shadow-2xl">
+        <div className="relative rounded-xl border border-zinc-600 bg-[#0c0d0a] font-mono text-[0.8rem] leading-6">
           <div className="flex items-center gap-1.5 border-b border-zinc-800 px-4 py-2.5">
             <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" /><span className="h-2.5 w-2.5 rounded-full bg-zinc-700" /><span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
             <span className="ml-3 text-xs text-zinc-500">Main.java</span>
           </div>
           <pre className="overflow-hidden px-5 py-4 text-zinc-300"><code>
-<span className="text-orange-400">public class</span> <span className="text-sky-300">Main</span> {'{'}{'\n'}
-{'    '}<span className="text-orange-400">public static void</span> <span className="text-sky-300">main</span>(String[] args) {'{'}{'\n'}
-{'        '}<span className="text-orange-400">for</span> (<span className="text-orange-400">int</span> i = <span className="text-amber-300">1</span>; i &lt;= <span className="text-amber-300">3</span>; i++) {'{'}{'\n'}
+<span className="text-lime-300">public class</span> <span className="text-sky-300">Main</span> {'{'}{'\n'}
+{'    '}<span className="text-lime-300">public static void</span> <span className="text-sky-300">main</span>(String[] args) {'{'}{'\n'}
+{'        '}<span className="text-lime-300">for</span> (<span className="text-lime-300">int</span> i = <span className="text-amber-300">1</span>; i &lt;= <span className="text-amber-300">3</span>; i++) {'{'}{'\n'}
 {'            '}System.out.println(<span className="text-emerald-300">"Test case "</span> + i + <span className="text-emerald-300">" passed"</span>);{'\n'}
 {'        }'}{'\n'}
 {'    }'}{'\n'}
@@ -63,8 +63,8 @@ export function AuthLayout({ portal = 'student', title, subtitle, children, foot
         <ul className="relative mt-10 space-y-6">
           {POINTS[portal].map((p) => (
             <li key={p.title} className="flex gap-4">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-zinc-800 bg-zinc-900 text-orange-400"><p.icon className="h-4 w-4" /></span>
-              <span><span className="block text-sm font-medium">{p.title}</span><span className="block text-sm text-zinc-400">{p.text}</span></span>
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-[#d1f94a] text-[#15170d]"><p.icon className="h-4 w-4" /></span>
+              <span><span className="block text-base font-bold">{p.title}</span><span className="block text-sm text-zinc-400">{p.text}</span></span>
             </li>
           ))}
         </ul>

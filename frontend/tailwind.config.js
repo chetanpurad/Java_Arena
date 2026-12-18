@@ -15,6 +15,7 @@ export default {
         muted: token('muted'),
         border: token('border'),
         strong: token('border-strong'),
+        ink: token('ink'),
         fg: token('fg'),
         dim: token('fg-dim'),
         faint: token('fg-faint'),
@@ -26,13 +27,16 @@ export default {
         editor: token('editor'),
       },
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        sans: ['Archivo', 'Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
+      // Small, crisp corners everywhere.
+      borderRadius: { sm: '2px', DEFAULT: '3px', md: '4px', lg: '5px', xl: '6px', '2xl': '8px' },
       fontSize: { '2xs': ['0.6875rem', '1rem'] },
       boxShadow: {
-        card: '0 1px 2px rgb(0 0 0 / 0.04)',
-        pop: '0 8px 30px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.06)',
+        // Flat by design: cards carry an ink outline instead of a shadow.
+        card: '0 0 #0000',
+        pop: '0 14px 36px rgb(0 0 0 / 0.16)',
       },
       keyframes: {
         'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },

@@ -91,7 +91,7 @@ export default function Practice() {
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <section className="flex min-h-[20rem] min-w-0 flex-1 flex-col border-b lg:border-b-0 lg:border-r" aria-label="Editor">
           <div className="flex shrink-0 items-center gap-1 border-b bg-surface px-3 py-1.5">
-            <span className="mr-auto flex items-center gap-2 font-mono text-xs text-dim"><span className="h-2 w-2 rounded-full bg-accent" />Main.java</span>
+            <span className="mr-auto flex items-center gap-2 font-mono text-xs text-dim"><span className="h-2 w-2 rounded-full border border-ink bg-accent" />Main.java</span>
             <IconButton icon={Minus} label="Decrease font size" disabled={fontSize <= 11} onClick={() => setFontSize((f) => Math.max(11, f - 1))} />
             <span className="tabular w-6 text-center text-xs text-dim" aria-label="Font size">{fontSize}</span>
             <IconButton icon={Plus} label="Increase font size" disabled={fontSize >= 22} onClick={() => setFontSize((f) => Math.min(22, f + 1))} />
