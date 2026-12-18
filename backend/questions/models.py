@@ -31,6 +31,13 @@ class Question(models.Model):
     is_active = models.BooleanField(default=True, db_index=True)
     # Practice-library visibility. Exam-only problems stay out of the library.
     in_library = models.BooleanField(default=True)
+    # 'code'  : the student writes the program.
+    # 'debug' : "Debug the code" - the program is already written (the starter code) but contains
+    #           bugs; the student has to find and fix them. Judged with test cases like any problem.
+    kind = models.CharField(max_length=10, choices=[('code', 'Write the code'), ('debug', 'Debug the code')],
+                            default='code', db_index=True)
+    bug_count = models.PositiveSmallIntegerField(default=0)           # debug: how many bugs are hidden (0 = not told)
+    hints = models.JSONField(default=list, blank=True)                # clues a student may reveal in practice (never in exams)
 
     class Meta:
         ordering = ['-created_at']

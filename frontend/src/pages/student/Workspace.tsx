@@ -154,6 +154,7 @@ export default function Workspace() {
   }
   const p = problem.data;
   const cases = visibleCases(p);
+  const hunt = p.kind === 'debug';
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -185,14 +186,14 @@ export default function Workspace() {
         <section className={cn('min-h-0 min-w-0 flex-1 flex-col lg:flex', mobileView === 'code' ? 'flex' : 'hidden')}>
           <div className="flex shrink-0 items-center gap-1 border-b border-zinc-800 bg-editor px-3 py-1.5 text-zinc-300">
             <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-xs">Java 21</span>
-            <span className="ml-2 hidden text-xs text-zinc-500 sm:block">{p.problem_type === 'function' ? 'Complete the method below' : 'Main.java - read from standard input'}</span>
+            <span className="ml-2 hidden text-xs text-zinc-500 sm:block">{hunt ? 'Main.java - this program has bugs. Find them and fix them.' : p.problem_type === 'function' ? 'Complete the method below' : 'Main.java - read from standard input'}</span>
             <div className="ml-auto flex items-center gap-1">
               <Select aria-label="Editor font size" value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))}
                 className="h-7 w-[4.5rem] border-zinc-700 bg-zinc-900 px-2 text-xs text-zinc-200 shadow-none">
                 {[14, 16, 18, 20, 22].map((s) => <option key={s} value={s}>{s}px</option>)}
               </Select>
               <IconButton icon={AlignLeft} label="Format code" className="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100" onClick={() => editorRef.current?.format()} />
-              <IconButton icon={RotateCcw} label="Reset to starter code" className="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100" onClick={() => setConfirmReset(true)} />
+              <IconButton icon={RotateCcw} label={hunt ? 'Start again from the broken program' : 'Reset to starter code'} className="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100" onClick={() => setConfirmReset(true)} />
             </div>
           </div>
           <div className="min-h-[14rem] flex-1 bg-editor">
@@ -231,7 +232,7 @@ export default function Workspace() {
                   execError ? <div className="p-4"><Alert tone="danger" title="Could not run your code">{execError}</Alert></div>
                     : <ResultPanel result={result} running={busy} submitted={wasSubmit}
                         runningLabel={queue.label(submit.isPending ? 'Judging against all test cases...' : 'Compiling and running...')}
-                        idleHint="Run Code to test against the sample cases, or Submit to be judged on all test cases." />
+                        idleHint={hunt ? 'Run Code first and look at what the program prints: the wrong output is your first clue.' : 'Run Code to test against the sample cases, or Submit to be judged on all test cases.'} />
                 )}
               </div>
             )}
@@ -240,11 +241,14 @@ export default function Workspace() {
       </div>
 
       <Celebration open={celebrate !== null} onClose={() => setCelebrate(null)}
-        message={<>Your solution to <strong className="text-fg">{p.title}</strong> passed all {celebrate} test cases, including the hidden ones.</>}
+        title={hunt ? 'All bugs squashed!' : undefined}
+        message={hunt
+          ? <>You repaired <strong className="text-fg">{p.title}</strong>. It now passes all {celebrate} test cases, including the hidden ones.</>
+          : <>Your solution to <strong className="text-fg">{p.title}</strong> passed all {celebrate} test cases, including the hidden ones.</>}
         actionLabel="Keep going"
         secondary={<Button size="lg" onClick={() => navigate('/student/challenges')}>More challenges</Button>} />
-      <ConfirmDialog open={confirmReset} onClose={() => setConfirmReset(false)} danger title="Reset your code?"
-        description="Your current code for this problem will be replaced with the starter code." confirmLabel="Reset code"
+      <ConfirmDialog open={confirmReset} onClose={() => setConfirmReset(false)} danger title={hunt ? 'Start again?' : 'Reset your code?'}
+        description={hunt ? 'Your changes will be thrown away and the original broken program will be put back.' : 'Your current code for this problem will be replaced with the starter code.'} confirmLabel="Reset code"
         onConfirm={() => { setCode(p.starter_code); setConfirmReset(false); toast.success('Code reset to the starter template'); }} />
       <ConfirmDialog open={pendingLoad !== null} onClose={() => setPendingLoad(null)} title="Load this submission?"
         description="The code in the editor will be replaced with the code from this submission." confirmLabel="Load code"

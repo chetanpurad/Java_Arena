@@ -178,7 +178,8 @@ try {
   const startable = exams.find((e) => e.can_start && (!process.env.SMOKE_EXAM || e.title.includes(process.env.SMOKE_EXAM)));
   const liveAttempt = startable ? (await apiCall('POST', `/api/exams/${startable.id}/start/`)).attempt_id : null;
   const problemList = await apiCall('GET', '/api/questions/problems/');
-  const problemId = problemList?.results?.[0]?.id;
+  // Open a "Debug the code" challenge when there is one, so that screen is covered too.
+  const problemId = (problemList?.results?.find((p) => p.kind === 'debug') ?? problemList?.results?.[0])?.id;
   if (!problemId) console.log('  (problem list response was unexpected:', JSON.stringify(problemList)?.slice(0, 200), ')');
   const studentRoutes = ['/student', '/student/practice', '/student/challenges', `/student/challenges/${problemId}`,
     '/student/exams', '/student/submissions', '/student/results', '/student/profile', '/student/settings'];

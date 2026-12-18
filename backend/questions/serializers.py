@@ -34,6 +34,7 @@ class QuestionSerializer(serializers.ModelSerializer):
         fields = ['id', 'title', 'description', 'input_format', 'output_format', 'constraints',
                   'sample_input', 'sample_output', 'sample_explanation', 'difficulty', 'topic',
                   'topic_title', 'time_limit_seconds', 'memory_limit_mb', 'is_active', 'in_library',
+                  'kind', 'bug_count', 'hints',
                   'starter_code', 'driver_code', 'test_cases', 'created_by_name', 'created_at', 'updated_at', 'stats']
         extra_kwargs = {f: {'trim_whitespace': False} for f in ('sample_input', 'sample_output')}
 
@@ -48,6 +49,21 @@ class QuestionSerializer(serializers.ModelSerializer):
         return data
 
     def validate(self, attrs):
+        kind = attrs.get('kind', getattr(self.instance, 'kind', 'code'))
+        if kind == 'debug':
+            starter = attrs.get('starter_code')
+            if starter is None and self.instance:
+                tpl = self.instance.code_templates.filter(language='java').first()
+                starter = tpl.starter_code if tpl else ''
+            if not (starter or '').strip():
+                raise serializers.ValidationError({'starter_code': 'A "Debug the code" challenge needs the program with the bugs in it.'})
+        hints = attrs.get('hints')
+        if hints is not None:
+            if not isinstance(hints, list) or len(hints) > 5 or any(not isinstance(h, str) or len(h) > 300 for h in hints):
+                raise serializers.ValidationError({'hints': 'Give at most 5 short clues.'})
+            attrs['hints'] = [h.strip() for h in hints if h.strip()]
+        if 'bug_count' in attrs and not 0 <= attrs['bug_count'] <= 20:
+            raise serializers.ValidationError({'bug_count': 'Enter a number from 0 to 20.'})
         cases = attrs.get('test_cases')
         if cases is not None and len(cases) > 50:
             raise serializers.ValidationError({'test_cases': 'A problem can have at most 50 test cases.'})
@@ -153,6 +169,7 @@ def student_problem_brief(q, solved_ids=(), attempted_ids=()):
     return {
         'id': q.id, 'title': q.title, 'difficulty': q.difficulty,
         'topic': topic_brief(q.topic), 'problem_type': problem_type(q),
+        'kind': q.kind, 'bug_count': q.bug_count if q.kind == 'debug' else 0,
         'status': 'solved' if q.id in solved_ids else ('attempted' if q.id in attempted_ids else 'unsolved'),
     }
 
@@ -166,6 +183,7 @@ def student_problem_detail(q, solved_ids=(), attempted_ids=()):
         'constraints': q.constraints, 'sample_input': q.sample_input, 'sample_output': q.sample_output,
         'sample_explanation': q.sample_explanation, 'time_limit_seconds': q.time_limit_seconds,
         'memory_limit_mb': q.memory_limit_mb, 'starter_code': starter_for(q),
+        'hints': list(q.hints or []) if q.kind == 'debug' else [],
         'public_test_cases': [{'input': c.input_data, 'expected': c.expected_output} for c in cases if not c.is_hidden],
         'hidden_test_case_count': sum(1 for c in cases if c.is_hidden),
     })

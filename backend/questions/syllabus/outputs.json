@@ -1,0 +1,548 @@
+{
+ "A Class of Static Helpers": [
+  "16\n64\ntrue",
+  "9\n27\nfalse",
+  "0\n0\ntrue",
+  "25\n-125\nfalse",
+  "10000\n1000000\ntrue",
+  "4\n-8\ntrue"
+ ],
+ "A Greeting with a Default": [
+  "Hello, Asha!",
+  "Good day, Asha.",
+  "Hello, Z!",
+  "Good day, Professor.",
+  "Hello, Ravi!"
+ ],
+ "A Thread with a Name": [
+  "Name: Worker\nPriority: 7\nAlive before start: false\nRunning in Worker\nAlive after join: false",
+  "Name: Printer\nPriority: 1\nAlive before start: false\nRunning in Printer\nAlive after join: false",
+  "Name: Fast\nPriority: 10\nAlive before start: false\nRunning in Fast\nAlive after join: false",
+  "Name: T\nPriority: 5\nAlive before start: false\nRunning in T\nAlive after join: false"
+ ],
+ "Abstract Shapes": [
+  "3.14\n6.00\n10.00\nLargest: 10.00",
+  "100.00\nLargest: 100.00",
+  "4.50\n19.63\nLargest: 19.63",
+  "314.16\n1.00\n0.50\n300.00\nLargest: 314.16",
+  "0.79\n0.13\nLargest: 0.79"
+ ],
+ "An Exception of Your Own": [
+  "Valid age: 21",
+  "Error: Age cannot be negative",
+  "Error: Age is too large",
+  "Valid age: 0",
+  "Valid age: 150",
+  "Error: Age is too large",
+  "Error: Age cannot be negative"
+ ],
+ "Anagram Check": [
+  "Anagram",
+  "Anagram",
+  "Not anagram",
+  "Anagram",
+  "Not anagram",
+  "Anagram",
+  "Anagram",
+  "Not anagram"
+ ],
+ "Animal Sounds": [
+  "Woof\nMeow\nMoo",
+  "...",
+  "Moo\nMoo\nWoof\n...\nMeow",
+  "Meow\nWoof",
+  "Woof\nWoof\nWoof\nWoof"
+ ],
+ "ArrayList Commands": [
+  "8\n2\n[8, 5]",
+  "0\n[]",
+  "Invalid index\nInvalid index\n[1]",
+  "Invalid index\n[3]",
+  "30\n[10, 20, 30]",
+  "0\n[]"
+ ],
+ "Bank Account": [
+  "Insufficient balance\nBalance: 1200",
+  "Insufficient balance\nBalance: 0",
+  "Insufficient balance\nBalance: 0",
+  "Balance: 0",
+  "Balance: 50",
+  "Insufficient balance\nBalance: 0"
+ ],
+ "Book with Three Constructors": [
+  "Java - 450",
+  "Untitled - 0",
+  "Python - 100",
+  "C - 0",
+  "DSA - 100",
+  "Networks - 999"
+ ],
+ "Celsius to Fahrenheit": [
+  "98.6",
+  "32.0",
+  "212.0",
+  "-40.0",
+  "97.9",
+  "70.7"
+ ],
+ "Character Neighbours": [
+  "L M N\n77",
+  "a b c\n98",
+  "4 5 6\n53",
+  "X Y Z\n89",
+  "j k l\n107"
+ ],
+ "Circle with a Constant": [
+  "78.54\n31.42",
+  "3.14\n6.28",
+  "19.63\n15.71",
+  "314.16\n62.83",
+  "0.03\n0.63",
+  "31415.90\n628.32"
+ ],
+ "Clock Time": [
+  "01:02:05",
+  "01:02:05",
+  "00:00:00",
+  "23:59:59",
+  "23:59:59",
+  "00:00:59",
+  "01:00:00"
+ ],
+ "Count the Objects": [
+  "1 Asha\n2 Ravi\n3 Meera\nTotal students: 3",
+  "1 Zoya\nTotal students: 1",
+  "1 A\n2 B\n3 C\n4 D\n5 E\nTotal students: 5",
+  "1 Kiran\n2 Kiran\nTotal students: 2",
+  "Total students: 0"
+ ],
+ "Count the Primes": [
+  "4",
+  "0",
+  "1",
+  "25",
+  "168",
+  "10",
+  "669"
+ ],
+ "Day of the Week": [
+  "Wednesday",
+  "Monday",
+  "Sunday",
+  "Invalid day",
+  "Invalid day",
+  "Friday",
+  "Saturday"
+ ],
+ "Distance Between Points": [
+  "5.00",
+  "0.00",
+  "10.00",
+  "10.00",
+  "447.21",
+  "13.00"
+ ],
+ "Employee and Manager": [
+  "Name: Asha\nTotal pay: 58000",
+  "Name: Ravi\nTotal pay: 0",
+  "Name: Meera\nTotal pay: 30000",
+  "Name: Kiran\nTotal pay: 2",
+  "Name: Zoya\nTotal pay: 100000"
+ ],
+ "Everyone Got the Same Name": [
+  "Asha\nRavi\nMeera\nTotal: 3",
+  "Zoya\nTotal: 1",
+  "A\nB\nC\nD\nTotal: 4",
+  "Kiran\nKiran\nTotal: 2"
+ ],
+ "Fibonacci Series": [
+  "0 1 1 2 3 5 8",
+  "0",
+  "0 1",
+  "0 1 1 2 3 5 8 13 21 34",
+  "0 1 1 2 3 5 8 13 21 34 55 89 144 233 377 610 987 1597 2584 4181",
+  "0 1 1 2 3 5 8 13 21 34 55 89 144 233 377 610 987 1597 2584 4181 6765 10946 17711 28657 46368 75025 121393 196418 317811 514229 832040 1346269 2178309 3524578 5702887 9227465 14930352 24157817 39088169 63245986 102334155 165580141 267914296 433494437 701408733"
+ ],
+ "Grade Calculator": [
+  "A",
+  "S",
+  "F",
+  "S",
+  "D",
+  "Invalid",
+  "Invalid",
+  "C",
+  "B",
+  "F"
+ ],
+ "Instruments That Can Play": [
+  "Strum\nPlink\nBoom",
+  "Boom",
+  "Plink\nPlink\nStrum\nBoom",
+  "Boom\nStrum"
+ ],
+ "Leap Year": [
+  "Leap year",
+  "Not a leap year",
+  "Not a leap year",
+  "Leap year",
+  "Not a leap year",
+  "Leap year",
+  "Leap year"
+ ],
+ "Many Workers, One Array": [
+  "1 4 9 16",
+  "81",
+  "9 0 9 100 10000",
+  "49 49 49",
+  "1 4 9 16 25 36 49 64"
+ ],
+ "Marks with Mistakes": [
+  "Sum: 60\nInvalid: 2",
+  "Sum: 0\nInvalid: 1",
+  "Sum: 6\nInvalid: 0",
+  "Sum: 10\nInvalid: 1",
+  "Sum: 7\nInvalid: 1",
+  "Sum: 0\nInvalid: 6"
+ ],
+ "Multiplication Table": [
+  "7 x 1 = 7\n7 x 2 = 14\n7 x 3 = 21\n7 x 4 = 28\n7 x 5 = 35\n7 x 6 = 42\n7 x 7 = 49\n7 x 8 = 56\n7 x 9 = 63\n7 x 10 = 70",
+  "1 x 1 = 1\n1 x 2 = 2\n1 x 3 = 3\n1 x 4 = 4\n1 x 5 = 5\n1 x 6 = 6\n1 x 7 = 7\n1 x 8 = 8\n1 x 9 = 9\n1 x 10 = 10",
+  "12 x 1 = 12\n12 x 2 = 24\n12 x 3 = 36\n12 x 4 = 48\n12 x 5 = 60\n12 x 6 = 72\n12 x 7 = 84\n12 x 8 = 96\n12 x 9 = 108\n12 x 10 = 120",
+  "0 x 1 = 0\n0 x 2 = 0\n0 x 3 = 0\n0 x 4 = 0\n0 x 5 = 0\n0 x 6 = 0\n0 x 7 = 0\n0 x 8 = 0\n0 x 9 = 0\n0 x 10 = 0",
+  "-3 x 1 = -3\n-3 x 2 = -6\n-3 x 3 = -9\n-3 x 4 = -12\n-3 x 5 = -15\n-3 x 6 = -18\n-3 x 7 = -21\n-3 x 8 = -24\n-3 x 9 = -27\n-3 x 10 = -30",
+  "25 x 1 = 25\n25 x 2 = 50\n25 x 3 = 75\n25 x 4 = 100\n25 x 5 = 125\n25 x 6 = 150\n25 x 7 = 175\n25 x 8 = 200\n25 x 9 = 225\n25 x 10 = 250"
+ ],
+ "One Machine, Two Jobs": [
+  "Printing notes.pdf\nScanning notes.pdf",
+  "Printing marksheet\nScanning marksheet",
+  "Printing a\nScanning a",
+  "Printing syllabus.docx\nScanning syllabus.docx"
+ ],
+ "Overloaded Area": [
+  "15",
+  "16",
+  "19.63",
+  "1",
+  "10000",
+  "3.14",
+  "314.16"
+ ],
+ "Person and Student with super": [
+  "Name: Asha, Roll: 12",
+  "Name: Ravi, Roll: 1",
+  "Name: Meera, Roll: 100",
+  "Name: Z, Roll: 7"
+ ],
+ "Points That Know Themselves": [
+  "(1, 2)\n(1, 2)\nEqual",
+  "(1, 2)\n(2, 1)\nNot equal",
+  "(0, 0)\n(0, 0)\nEqual",
+  "(-5, 7)\n(-5, 8)\nNot equal",
+  "(100, 100)\n(100, 100)\nEqual"
+ ],
+ "Rank List": [
+  "1. Asha 95\n2. Meera 80\n3. Ravi 80\n4. Kiran 60",
+  "1. Zoya 50",
+  "1. A 70\n2. B 70\n3. C 70",
+  "1. E 5\n2. D 4\n3. C 3\n4. B 2\n5. A 1",
+  "1. Asha 90\n2. Ravi 90"
+ ],
+ "Remove with an Iterator": [
+  "[1, 3, 5]",
+  "[]",
+  "[1, 3, 5, 7]",
+  "[3]",
+  "[]",
+  "[-1, 1, 3]"
+ ],
+ "Reverse Every Word": [
+  "olleh dlrow",
+  "avaJ",
+  "a b c",
+  "redliuBgnirtS si elbatum",
+  "madam level noon",
+  "ba dc fe hg"
+ ],
+ "Safe Division": [
+  "5\nDone",
+  "Cannot divide by zero\nDone",
+  "3\nDone",
+  "0\nDone",
+  "-3\nDone",
+  "Cannot divide by zero\nDone"
+ ],
+ "Same, Nearly Same or Different": [
+  "Same ignoring case",
+  "Same",
+  "Different",
+  "Same ignoring case",
+  "Different",
+  "Same ignoring case",
+  "Same"
+ ],
+ "StringBuffer Editor": [
+  "anerA_avaJ",
+  "abc",
+  "llo!",
+  "wzyx",
+  "af",
+  "o--de"
+ ],
+ "Student Report Card": [
+  "Name: Asha\nTotal: 255\nAverage: 85.00",
+  "Name: Ravi\nTotal: 0\nAverage: 0.00",
+  "Name: Meera\nTotal: 300\nAverage: 100.00",
+  "Name: Kiran\nTotal: 117\nAverage: 39.00",
+  "Name: Zoya\nTotal: 150\nAverage: 50.00"
+ ],
+ "Sum in Another Thread": [
+  "Sum: 55",
+  "Sum: 1",
+  "Sum: 5050",
+  "Sum: 0",
+  "Sum: 5000050000"
+ ],
+ "Swap Inside an Object": [
+  "Before: 3 7\nAfter: 7 3",
+  "Before: 0 0\nAfter: 0 0",
+  "Before: -5 5\nAfter: 5 -5",
+  "Before: 100 1\nAfter: 1 100",
+  "Before: 42 24\nAfter: 24 42"
+ ],
+ "The ATM That Gives Free Money": [
+  "Insufficient balance\nBalance: 1200",
+  "Insufficient balance\nBalance: 0",
+  "Insufficient balance\nBalance: 0",
+  "Insufficient balance\nBalance: 50",
+  "Balance: 15"
+ ],
+ "The Assistant Who Never Came": [
+  "Added by Assistant\nTotal: 55",
+  "Added by Assistant\nTotal: 1",
+  "Added by Assistant\nTotal: 5050",
+  "Added by Assistant\nTotal: 12502500"
+ ],
+ "The Batting Average That Lost Its Decimals": [
+  "62.50",
+  "25.00",
+  "3.50",
+  "0.33",
+  "142.71",
+  "6.25"
+ ],
+ "The Bonus That Never Reached the Salary": [
+  "Salary with bonus: 16000",
+  "Salary with bonus: 1000",
+  "Salary with bonus: 1999",
+  "Salary with bonus: 21000",
+  "Salary with bonus: 1001"
+ ],
+ "The Calculator That Blames the Wrong Person": [
+  "5\nThank you",
+  "Cannot divide by zero\nThank you",
+  "Not a number\nThank you",
+  "Not a number\nThank you",
+  "Cannot divide by zero\nThank you",
+  "3\nThank you"
+ ],
+ "The Canteen Discount That Never Comes": [
+  "800",
+  "450",
+  "499",
+  "1600",
+  "675",
+  "801",
+  "900",
+  "0"
+ ],
+ "The Canteen Queue": [
+  "Served: Asha\nServed: Ravi\nWaiting: 1",
+  "Queue is empty\nWaiting: 0",
+  "Waiting: 3",
+  "Served: A\nQueue is empty\nWaiting: 1",
+  "Served: P\nServed: Q\nServed: R\nWaiting: 0"
+ ],
+ "The Coupon That Makes Things Cost More": [
+  "Pay: 360",
+  "Pay: 0",
+  "Pay: 350",
+  "Pay: 0",
+  "Pay: 900",
+  "Pay: 9",
+  "Pay: 0"
+ ],
+ "The Engine Inside the Car": [
+  "Swift has 88 HP",
+  "Nano has 37 HP",
+  "Thar has 150 HP",
+  "Bolt has 0 HP",
+  "XUV has 197 HP"
+ ],
+ "The Kitchen Where Nobody Cooks": [
+  "10 20 30",
+  "14",
+  "2 4 6 8",
+  "200 400 600 800 1000 1200"
+ ],
+ "The Leaderboard That Is Upside Down": [
+  "Asha 95\nMeera 80\nRavi 80\nKiran 60",
+  "Zoya 50",
+  "A 70\nB 70\nC 70",
+  "D 4\nC 3\nB 2\nA 1"
+ ],
+ "The Manager Who Earns Less Than the Intern": [
+  "Asha earns 58000",
+  "Ravi earns 0",
+  "Meera earns 30001",
+  "Kiran earns 100"
+ ],
+ "The Name Tag That Would Not Change": [
+  "ASHA_RAO",
+  "RAVI",
+  "MEERA_K_NAIR",
+  "ZOYA_KHAN",
+  "A_B"
+ ],
+ "The Palindrome Checker That Crashes": [
+  "Palindrome",
+  "Not a palindrome",
+  "Palindrome",
+  "Palindrome",
+  "Not a palindrome",
+  "Palindrome",
+  "Not a palindrome",
+  "Palindrome"
+ ],
+ "The Party List That Crashes When Someone Cancels": [
+  "[3, 9, 4]",
+  "[1, 2, 3]",
+  "[]",
+  "[5]",
+  "[10, 20, 30]"
+ ],
+ "The Piggy Bank That Cannot Add": [
+  "Total: 38\nBiggest: 20",
+  "Total: 7\nBiggest: 7",
+  "Total: 3\nBiggest: 1",
+  "Total: 85\nBiggest: 50",
+  "Total: 21\nBiggest: 6",
+  "Total: 109\nBiggest: 100"
+ ],
+ "The Program That Refuses to Start": [
+  "Highest: 90",
+  "Highest: 5",
+  "Highest: 10",
+  "Highest: 100"
+ ],
+ "The Register That Cannot Recognise Twins": [
+  "Present: 3",
+  "Present: 1",
+  "Present: 1",
+  "Present: 4",
+  "Present: 1"
+ ],
+ "The Rocket That Launches Too Early": [
+  "3\n2\n1\nLiftoff!",
+  "1\nLiftoff!",
+  "5\n4\n3\n2\n1\nLiftoff!",
+  "10\n9\n8\n7\n6\n5\n4\n3\n2\n1\nLiftoff!",
+  "2\n1\nLiftoff!"
+ ],
+ "The Student Who Had No Name": [
+  "Name: Asha\nAge: 19",
+  "Name: Ravi\nAge: 20",
+  "Name: Zoya\nAge: 18",
+  "Name: Kiran\nAge: 21"
+ ],
+ "The Synchronized Counter": [
+  "Count: 4000",
+  "Count: 1",
+  "Count: 40000",
+  "Count: 0",
+  "Count: 100000"
+ ],
+ "The Tea Stall Account Book": [
+  "Asha owes 15\nRavi owes 30\nZoya owes 20",
+  "Meera owes 5",
+  "A owes 6\nB owes 4",
+  "Xavier owes 7\nYash owes 8\nZed owes 9",
+  "Amit owes 15\nArjun owes 10\nRavi owes 15\nRohan owes 10"
+ ],
+ "The Voting Booth That Welcomes Children": [
+  "You may vote",
+  "Sorry: Must be 18 or older",
+  "You may vote",
+  "Sorry: Must be 18 or older",
+  "Sorry: Must be 18 or older",
+  "You may vote"
+ ],
+ "The Wi-Fi That Rejects the Right Password": [
+  "Welcome",
+  "Access denied",
+  "Welcome",
+  "Access denied",
+  "Welcome",
+  "Access denied"
+ ],
+ "The Zoo Where Every Animal Says Nothing": [
+  "Woof\nMeow\nMoo",
+  "Woof",
+  "Meow",
+  "Moo\nMeow\nWoof\nMeow"
+ ],
+ "Three Generations": [
+  "Vehicle created\nCar created\nElectricCar created\nNexon runs 465 km per charge",
+  "Vehicle created\nCar created\nElectricCar created\nTiago runs 250 km per charge",
+  "Vehicle created\nCar created\nElectricCar created\nComet runs 230 km per charge",
+  "Vehicle created\nCar created\nElectricCar created\nX runs 0 km per charge"
+ ],
+ "Tools Kept in an Interface": [
+  "GCD: 6\nLCM: 36",
+  "GCD: 1\nLCM: 91",
+  "GCD: 1\nLCM: 1",
+  "GCD: 10\nLCM: 100",
+  "GCD: 1\nLCM: 9998000099",
+  "GCD: 12\nLCM: 144",
+  "GCD: 5\nLCM: 5"
+ ],
+ "Two Names for One Box": [
+  "15 15 30",
+  "10 10 20",
+  "0 0 0",
+  "110 110 220",
+  "55 55 110"
+ ],
+ "Two Ways to Go Wrong": [
+  "20",
+  "Index out of range",
+  "Not a number",
+  "7",
+  "Index out of range",
+  "Index out of range",
+  "Not a number"
+ ],
+ "Unique and Sorted": [
+  "4\n1 3 5 9",
+  "1\n42",
+  "1\n7",
+  "5\n-5 -1 0 1 5",
+  "6\n95 96 97 98 99 100"
+ ],
+ "Vowels and Consonants": [
+  "Vowels: 3\nConsonants: 7",
+  "Vowels: 5\nConsonants: 0",
+  "Vowels: 0\nConsonants: 6",
+  "Vowels: 4\nConsonants: 5",
+  "Vowels: 1\nConsonants: 0",
+  "Vowels: 0\nConsonants: 0",
+  "Vowels: 5\nConsonants: 11"
+ ],
+ "Word Frequency": [
+  "and: 2\nbat: 1\ncat: 1\nhat: 1\nthe: 3",
+  "java: 3",
+  "one: 1",
+  "a: 2\nb: 3\nc: 1",
+  "be: 2\nnot: 1\nor: 1\nto: 2"
+ ]
+}

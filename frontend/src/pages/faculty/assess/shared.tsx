@@ -32,6 +32,8 @@ export interface CodingProblem {
   sample_input: string; sample_output: string; sample_explanation: string; difficulty: Difficulty;
   topic: number | null; topic_title: string | null; time_limit_seconds: number; memory_limit_mb: number;
   is_active: boolean; in_library: boolean; starter_code: string; driver_code: string; test_cases: TestCase[];
+  /** 'debug' = "Debug the code": the starter code is a program with bugs that the student repairs. */
+  kind: 'code' | 'debug'; bug_count: number; hints: string[];
   created_by_name: string; created_at: string; updated_at: string; stats: ProblemStats;
 }
 

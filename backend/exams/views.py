@@ -55,6 +55,7 @@ def student_question(eq):
         data['mcq'] = student_mcq(eq.mcq)
     else:
         problem = student_problem_detail(eq.coding)
+        problem['hints'] = []              # clues are for practice only, never in an examination
         problem.pop('status', None)
         data['coding'] = problem
     return data

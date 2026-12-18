@@ -52,12 +52,14 @@ interface FormState {
   sample_input: string; sample_output: string; sample_explanation: string; difficulty: Difficulty; topic: string;
   time_limit_seconds: string; memory_limit_mb: string; is_active: boolean; in_library: boolean;
   starter_code: string; function_style: boolean; driver_code: string; cases: CaseRow[];
+  kind: 'code' | 'debug'; bug_count: string; hints: string;      // hints: one clue per line
 }
 
 const blank = (): FormState => ({
   title: '', description: '', input_format: '', output_format: '', constraints: '', sample_input: '', sample_output: '',
   sample_explanation: '', difficulty: 'Easy', topic: '', time_limit_seconds: '5', memory_limit_mb: '256',
   is_active: false, in_library: true, starter_code: DEFAULT_STARTER, function_style: false, driver_code: '', cases: [],
+  kind: 'code', bug_count: '', hints: '',
 });
 
 const fromProblem = (p: CodingProblem): FormState => ({
@@ -66,6 +68,7 @@ const fromProblem = (p: CodingProblem): FormState => ({
   topic: p.topic ? String(p.topic) : '', time_limit_seconds: String(p.time_limit_seconds),
   memory_limit_mb: String(p.memory_limit_mb), is_active: p.is_active, in_library: p.in_library, starter_code: p.starter_code,
   function_style: !!p.driver_code.trim(), driver_code: p.driver_code,
+  kind: p.kind ?? 'code', bug_count: p.bug_count ? String(p.bug_count) : '', hints: (p.hints ?? []).join('\n'),
   cases: p.test_cases.map((c) => ({ key: newKey(), input_data: c.input_data, expected_output: c.expected_output, is_hidden: c.is_hidden })),
 });
 
@@ -173,6 +176,8 @@ export default function ProblemEditor() {
         topic: form.topic ? Number(form.topic) : null, time_limit_seconds: Number(form.time_limit_seconds),
         memory_limit_mb: Number(form.memory_limit_mb), is_active: form.is_active, in_library: form.in_library,
         starter_code: form.starter_code, driver_code: driver,
+        kind: form.kind, bug_count: form.kind === 'debug' ? Number(form.bug_count) || 0 : 0,
+        hints: form.kind === 'debug' ? form.hints.split('\n').map((h) => h.trim()).filter(Boolean) : [],
         test_cases: form.cases.map((c) => ({ input_data: c.input_data, expected_output: c.expected_output, is_hidden: c.is_hidden })),
       };
       return editing ? api.patch<CodingProblem>(`/api/questions/faculty/coding/${id}/`, body) : api.post<CodingProblem>('/api/questions/faculty/coding/', body);
@@ -265,6 +270,22 @@ export default function ProblemEditor() {
             <Card>
               <CardHeader title="Classification" />
               <div className="space-y-4 p-5">
+                <Field label="Challenge type" hint={form.kind === 'debug' ? 'Students get a program that is already written but has bugs, and repair it.' : 'Students write the program themselves.'}>
+                  <Select value={form.kind} onChange={(e) => set('kind', e.target.value as FormState['kind'])}>
+                    <option value="code">Write the code</option>
+                    <option value="debug">Debug the code</option>
+                  </Select>
+                </Field>
+                {form.kind === 'debug' && (
+                  <>
+                    <Field label="Number of bugs" hint="Shown to students, e.g. '3 bugs are hiding'. Leave empty to not tell them." error={errors.bug_count}>
+                      <Input type="number" min={0} max={20} value={form.bug_count} onChange={text('bug_count')} />
+                    </Field>
+                    <Field label="Clues" hint="One per line, at most 5. A student can open them one at a time in practice. They are never shown in an examination." error={errors.hints}>
+                      <Textarea value={form.hints} onChange={text('hints')} rows={3} />
+                    </Field>
+                  </>
+                )}
                 <Field label="Difficulty">
                   <Select value={form.difficulty} onChange={text('difficulty')}>{DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}</Select>
                 </Field>
@@ -324,7 +345,10 @@ export default function ProblemEditor() {
       {tab === 'code' && (
         <div className="space-y-6">
           <Card>
-            <CardHeader title="Starter Java code" description="What students see in the editor when they open the problem."
+            <CardHeader title={form.kind === 'debug' ? 'Program with the bugs in it' : 'Starter Java code'}
+              description={form.kind === 'debug'
+                ? 'The broken program students are given. It should compile and run but give wrong answers (or, for a harder challenge, fail to compile). Check on the Try it tab that it fails, and that your repaired version passes.'
+                : 'What students see in the editor when they open the problem.'}
               action={<Button size="sm" onClick={() => set('starter_code', form.function_style ? '    // Write your method here\n' : DEFAULT_STARTER)}>Reset to template</Button>} />
             <div className="p-5">
               <EditorBox value={form.starter_code} onChange={(v) => set('starter_code', v)} label="Starter code" />

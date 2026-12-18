@@ -120,6 +120,7 @@ export default function Problems() {
                       <Tr key={p.id}>
                         <Td className="max-w-xs">
                           <Link to={`/faculty/problems/${p.id}`} className="block truncate font-medium hover:text-accent-text hover:underline" title={p.title}>{p.title}</Link>
+                          {p.kind === 'debug' && <Badge tone="warning" className="mt-1">Debug the code{p.bug_count > 0 ? ` - ${p.bug_count} ${p.bug_count === 1 ? 'bug' : 'bugs'}` : ''}</Badge>}
                         </Td>
                         <Td className="max-w-[11rem] truncate text-dim">{p.topic_title || '-'}</Td>
                         <Td><Badge tone={difficultyTone(p.difficulty)}>{p.difficulty}</Badge></Td>

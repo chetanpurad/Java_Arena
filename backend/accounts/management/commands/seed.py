@@ -237,6 +237,9 @@ class Command(BaseCommand):
         # Reading User Inputs and Type Casting challenges.
         from questions import starter_inputs_casting
         starter_inputs_casting.install(Question, TestCase, Topic, faculty)
+        # The course syllabus: all topics, coding and "Debug the code" challenges, and MCQs.
+        from questions import syllabus
+        syllabus.install(Question, TestCase, CodeTemplate, MCQQuestion, MCQOption, Topic, faculty)
 
         mcqs = []
         for topic, statement, snippet, options, correct, explanation in MCQS:

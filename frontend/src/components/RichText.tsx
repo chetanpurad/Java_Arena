@@ -6,18 +6,33 @@ import { cn } from '@/lib/utils';
 
 hljs.registerLanguage('java', java);
 
-/** Plain text with `inline code` and paragraphs - used for problem statements. */
+const FENCE = '```';
+
+/**
+ * Plain text with paragraphs, `inline code`, **bold** and fenced blocks of exact output
+ * (three backticks on a line before and after) - used for problem statements.
+ */
 export function Prose({ text, className }: { text?: string; className?: string }) {
   if (!text?.trim()) return null;
   return (
     <div className={cn('space-y-3 text-[0.9rem] leading-7 text-fg', className)}>
-      {text.trim().split(/\n{2,}/).map((para, i) => (
-        <p key={i} className="whitespace-pre-wrap">
-          {para.split(/(`[^`\n]+`)/g).map((part, j) => part.startsWith('`') && part.endsWith('`') && part.length > 2
-            ? <code key={j} className="rounded bg-subtle px-1.5 py-0.5 font-mono text-[0.85em]">{part.slice(1, -1)}</code>
-            : <span key={j}>{part}</span>)}
-        </p>
-      ))}
+      {text.trim().split(/\n{2,}/).map((para, i) => {
+        if (para.startsWith(FENCE) && para.endsWith(FENCE) && para.length > 6) {
+          const body = para.slice(3, -3).replace(/^[^\n]*\n/, '').replace(/\n$/, '');
+          return <pre key={i} className="overflow-auto rounded-md border bg-subtle px-3 py-2 font-mono text-[0.8rem] leading-6">{body}</pre>;
+        }
+        return (
+          <p key={i} className="whitespace-pre-wrap">
+            {para.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g).map((part, j) => {
+              if (part.length > 2 && part.startsWith('`') && part.endsWith('`')) {
+                return <code key={j} className="rounded bg-subtle px-1.5 py-0.5 font-mono text-[0.85em]">{part.slice(1, -1)}</code>;
+              }
+              if (part.length > 4 && part.startsWith('**') && part.endsWith('**')) return <strong key={j} className="font-semibold">{part.slice(2, -2)}</strong>;
+              return <span key={j}>{part}</span>;
+            })}
+          </p>
+        );
+      })}
     </div>
   );
 }

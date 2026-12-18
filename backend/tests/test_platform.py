@@ -303,6 +303,67 @@ class JudgeTests(Base):
         self.assertTrue(trunc.test_cases.filter(input_data='-4.7', expected_output='-4', is_hidden=True).exists())
         self.assertTrue(all(q.test_cases.filter(is_hidden=True).exists() and q.sample_output for q in Question.objects.filter(topic__in=[old])))
 
+    def test_syllabus_content_installs_once_and_is_complete(self):
+        from learning.models import Topic as T
+        from questions import syllabus
+        models = (Question, Case, CodeTemplate, MCQQuestion, MCQOption, T)
+        problems, mcqs = syllabus.problems(), syllabus.mcqs()
+        added = syllabus.install(*models, self.faculty)
+        hunts = [p for p in problems if p['kind'] == 'debug']
+        self.assertEqual(added, {'challenges': len(problems) - len(hunts), 'debug': len(hunts), 'mcqs': len(mcqs)})
+        self.assertEqual(syllabus.install(*models, self.faculty), {'challenges': 0, 'debug': 0, 'mcqs': 0})      # safe to run twice
+        # Every chapter of the syllabus has a topic, in teaching order; the topic that already existed was kept.
+        titles = list(T.objects.filter(parent=None).order_by('order').values_list('title', flat=True))
+        self.assertEqual(titles, [t[0] for t in syllabus.TOPICS])
+        self.assertEqual(T.objects.filter(title='Loops').count(), 1)
+        for title in ('Packages and Interfaces', 'Multithreading', 'Constructors', 'Static and Nested Classes'):
+            topic = T.objects.get(title=title)
+            self.assertTrue(topic.is_published)
+            self.assertGreaterEqual(Question.objects.filter(topic=topic, kind='code').count(), 3, title)
+            self.assertGreaterEqual(Question.objects.filter(topic=topic, kind='debug').count(), 1, title)
+            self.assertGreaterEqual(MCQQuestion.objects.filter(topic=topic).count(), 4, title)
+        for q in Question.objects.filter(title__in=[p['title'] for p in problems]).prefetch_related('test_cases', 'code_templates'):
+            self.assertTrue(q.sample_output.strip(), q.title)
+            self.assertTrue(any(c.is_hidden for c in q.test_cases.all()), q.title)
+            self.assertTrue(all(c.expected_output.strip() for c in q.test_cases.all()), q.title)
+        hunt = Question.objects.get(title='The Canteen Discount That Never Comes')
+        self.assertEqual((hunt.kind, hunt.bug_count, len(hunt.hints)), ('debug', 2, 2))
+        self.assertIn('bill > 500', hunt.code_templates.get().starter_code)          # students are given the broken program
+        self.assertEqual((hunt.sample_input, hunt.sample_output), ('1000', '800'))
+        # MCQ answers are not always the first option.
+        firsts = [m.options.order_by('order').first().is_correct for m in MCQQuestion.objects.exclude(id=self.mcq.id)]
+        self.assertTrue(0.1 < sum(firsts) / len(firsts) < 0.5, sum(firsts))
+        self.assertTrue(all(m.options.count() == 4 and m.options.filter(is_correct=True).exists() for m in MCQQuestion.objects.exclude(id=self.mcq.id)))
+
+    def test_debug_challenges_reach_students_with_clues_but_examinations_hide_them(self):
+        fac = self.client_for(self.faculty)
+        body = dict(title='Broken Sum', description='It adds wrongly.', sample_input='1 2', sample_output='3', kind='debug',
+                    bug_count=1, hints=['Look at the operator.', '  '], starter_code='', is_active=True,
+                    test_cases=[dict(input_data='2 2', expected_output='4', is_hidden=True)])
+        r = fac.post('/api/questions/faculty/coding/', body, format='json')
+        self.assertEqual(r.status_code, 400, r.content)                              # a debug challenge needs the broken program
+        self.assertIn('starter_code', r.json())
+        body['starter_code'] = 'class Main { /* a - b */ }'
+        r = fac.post('/api/questions/faculty/coding/', body, format='json')
+        self.assertEqual(r.status_code, 201, r.content)
+        pid = r.json()['id']
+        self.assertEqual((r.json()['kind'], r.json()['bug_count'], r.json()['hints']), ('debug', 1, ['Look at the operator.']))
+        student = self.client_for(self.student)
+        row = next(p for p in student.get('/api/questions/problems/').json()['results'] if p['id'] == pid)
+        self.assertEqual((row['kind'], row['bug_count']), ('debug', 1))
+        detail = student.get(f'/api/questions/problems/{pid}/').json()
+        self.assertEqual((detail['hints'], detail['starter_code']), (['Look at the operator.'], 'class Main { /* a - b */ }'))
+        plain = student.get(f'/api/questions/problems/{self.problem.id}/').json()
+        self.assertEqual((plain['kind'], plain['bug_count'], plain['hints']), ('code', 0, []))
+        # In an examination the same challenge is shown without its clues.
+        exam = self.exam()
+        ExamQuestion.objects.create(exam=exam, coding_id=pid, marks=5, order=2)
+        attempt_id = student.post(f'/api/exams/{exam.id}/start/').json()['attempt_id']
+        paper = student.get(f'/api/exams/attempts/{attempt_id}/').json()
+        shown =[q['coding'] for q in paper['questions'] if q['type'] == 'coding' and q['coding']['id'] == pid]
+        self.assertEqual(len(shown), 1, paper)
+        self.assertEqual((shown[0]['kind'], shown[0]['hints']), ('debug', []))
+
     def test_output_normalisation_rules(self):
         self.assertTrue(judge.outputs_match('a  \r\nb\r\n\r\n', 'a\nb'))
         self.assertFalse(judge.outputs_match(' a', 'a'))

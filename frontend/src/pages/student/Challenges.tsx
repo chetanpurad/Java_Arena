@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, ChevronDown, Circle, CircleDot, Code2, SearchX, Trophy } from 'lucide-react';
+import { Bug, CheckCircle2, ChevronDown, Circle, CircleDot, Code2, SearchX, Trophy } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn, difficultyTone } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
@@ -15,6 +15,8 @@ interface Problem {
   id: number; title: string; difficulty: 'Easy' | 'Medium' | 'Hard';
   topic: { id: number; title: string } | null;
   problem_type: 'program' | 'function'; status: 'solved' | 'attempted' | 'unsolved';
+  /** 'debug' = the program is already written but has bugs to find and fix. */
+  kind: 'code' | 'debug'; bug_count: number;
 }
 interface Library { results: Problem[]; solved_count: number; total_count: number }
 interface Group { id: number; title: string; problems: Problem[]; solved: number; attempted: number }
@@ -35,6 +37,7 @@ export default function Challenges() {
   const [search, setSearch] = useState('');
   const [difficulty, setDifficulty] = useState('');
   const [status, setStatus] = useState('');
+  const [kind, setKind] = useState('');
   const [open, setOpen] = useState<Set<number> | null>(null);
 
   // Topics arrive in syllabus order; group the challenges under them.
@@ -71,13 +74,14 @@ export default function Challenges() {
     });
   };
 
-  const filtering = !!(search.trim() || difficulty || status);
+  const filtering = !!(search.trim() || difficulty || status || kind);
   const matches = (p: Problem) =>
     (!search.trim() || p.title.toLowerCase().includes(search.trim().toLowerCase())) &&
     (!difficulty || p.difficulty === difficulty) &&
+    (!kind || p.kind === kind) &&
     (!status || (status === 'unsolved' ? p.status !== 'solved' : p.status === status));
   const visible = groups.map((g) => ({ ...g, shown: g.problems.filter(matches) })).filter((g) => g.shown.length > 0);
-  const clear = () => { setSearch(''); setDifficulty(''); setStatus(''); };
+  const clear = () => { setSearch(''); setDifficulty(''); setStatus(''); setKind(''); };
 
   if (library.isLoading) {
     return <Page><Skeleton className="h-8 w-64" /><Skeleton className="mt-6 h-24 w-full rounded-xl" />
@@ -87,6 +91,8 @@ export default function Challenges() {
 
   const { solved_count: solved, total_count: total } = library.data;
   const topicsDone = groups.filter((g) => g.solved === g.problems.length).length;
+  const hunts = library.data.results.filter((p) => p.kind === 'debug');
+  const squashed = hunts.filter((p) => p.status === 'solved').length;
 
   return (
     <Page>
@@ -105,6 +111,7 @@ export default function Challenges() {
               <div className="tabular text-right text-sm text-dim">
                 <div className="text-2xl font-semibold text-fg">{pct(solved, total)}%</div>
                 {topicsDone} of {groups.length} topics completed
+                {hunts.length > 0 && <div className="mt-0.5 flex items-center justify-end gap-1"><Bug className="h-3.5 w-3.5 text-warning" />{squashed} of {hunts.length} bug hunts solved</div>}
               </div>
             </div>
             <ProgressBar value={pct(solved, total)} className="mt-4 h-2.5" tone={solved === total ? 'success' : 'accent'} />
@@ -114,6 +121,9 @@ export default function Challenges() {
             <SearchInput value={search} onChange={setSearch} placeholder="Search challenges..." className="w-full sm:w-64" />
             <Select aria-label="Filter by difficulty" value={difficulty} onChange={(e) => setDifficulty(e.target.value)} className="w-auto">
               <option value="">All levels</option><option value="Easy">Easy</option><option value="Medium">Medium</option><option value="Hard">Hard</option>
+            </Select>
+            <Select aria-label="Filter by type" value={kind} onChange={(e) => setKind(e.target.value)} className="w-auto">
+              <option value="">All types</option><option value="code">Write the code</option><option value="debug">Debug the code</option>
             </Select>
             <Select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)} className="w-auto">
               <option value="">All</option><option value="unsolved">Not solved</option><option value="attempted">Attempted</option><option value="solved">Solved</option>
@@ -160,11 +170,17 @@ export default function Challenges() {
                                 <StatusIcon status={p.status} />
                                 <span className="tabular w-6 shrink-0 text-xs text-faint">{g.problems.indexOf(p) + 1 || i + 1}.</span>
                                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.title}</span>
+                                {p.kind === 'debug' && (
+                                  <Badge tone="warning" className="hidden sm:inline-flex"><Bug className="h-3 w-3" />
+                                    {p.bug_count > 0 ? `${p.bug_count} ${p.bug_count === 1 ? 'bug' : 'bugs'}` : 'Debug'}</Badge>
+                                )}
                                 {p.problem_type === 'function' && <Badge tone="info" className="hidden sm:inline-flex">Method</Badge>}
                                 <Badge tone={difficultyTone(p.difficulty)}>{p.difficulty}</Badge>
-                                <span className={cn('hidden w-20 shrink-0 text-right text-xs font-medium md:block',
+                                <span className={cn('hidden w-24 shrink-0 text-right text-xs font-medium md:block',
                                   p.status === 'solved' ? 'text-success' : p.status === 'attempted' ? 'text-warning' : 'text-accent-text')}>
-                                  {p.status === 'solved' ? 'Solved' : p.status === 'attempted' ? 'Try again' : 'Solve'}
+                                  {p.kind === 'debug'
+                                    ? (p.status === 'solved' ? 'Fixed' : p.status === 'attempted' ? 'Keep hunting' : 'Find the bugs')
+                                    : (p.status === 'solved' ? 'Solved' : p.status === 'attempted' ? 'Try again' : 'Solve')}
                                 </span>
                               </button>
                             </li>
