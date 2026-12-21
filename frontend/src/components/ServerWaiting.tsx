@@ -52,7 +52,7 @@ export function WaitingPage({ seconds, title, children }: { seconds: number; tit
 /** Shown inside an examination instead of the full page, so the student can keep working. */
 function WaitingBanner() {
   return (
-    <div role="alert" className="fixed inset-x-0 top-0 z-[200] flex items-center justify-center gap-2 bg-warning px-4 py-1.5 text-center text-sm font-medium text-white">
+    <div role="alert" className="fixed inset-x-0 top-0 z-[200] flex items-center justify-center gap-2 bg-warning px-4 py-1.5 text-center text-sm font-medium text-[#2a1400]">
       <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />
       The server is not answering. Keep working: your answers are kept on this computer and are sent when it returns. Do not refresh.
     </div>
@@ -144,7 +144,7 @@ function CrashPage({ error }: { error: Error }) {
           <h1 className="text-lg font-semibold text-fg">This page could not be shown</h1>
           <p className="mt-2 text-sm leading-6 text-dim">Press the button to try again. If it keeps happening, tell your faculty what you were doing.</p>
           <button type="button" onClick={() => window.location.reload()}
-            className="mt-5 btn-grad rounded-full px-5 py-2 text-sm font-semibold text-white">Try again</button>
+            className="mt-5 btn-grad rounded-full px-5 py-2 text-sm font-semibold text-accent-fg">Try again</button>
         </div>
       </div>
     );

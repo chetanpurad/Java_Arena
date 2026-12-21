@@ -44,7 +44,7 @@ function McqReview({ q }: { q: ReviewItem }) {
           return (
             <li key={o.id} className={cn('flex items-start gap-3 rounded-lg border px-3 py-2.5 text-sm',
               o.is_correct ? 'border-success/40 bg-success-soft' : chosen ? 'border-danger/40 bg-danger-soft' : '')}>
-              <span className={cn('mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full', o.is_correct ? 'bg-success text-white' : chosen ? 'bg-danger text-white' : 'border border-strong')}>
+              <span className={cn('mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full', o.is_correct ? 'bg-success text-[#04220f]' : chosen ? 'bg-danger text-[#2a0606]' : 'border border-strong')}>
                 {o.is_correct ? <Check className="h-3 w-3" /> : chosen ? <X className="h-3 w-3" /> : null}
               </span>
               <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{o.text}</span>

@@ -41,7 +41,7 @@ function BugHuntBanner({ problem }: { problem: ProblemDetail }) {
   const n = problem.bug_count ?? 0;
   return (
     <div className="flex gap-3 rounded-lg border border-warning/40 bg-warning-soft/60 px-4 py-3">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-warning text-white"><Bug className="h-5 w-5" aria-hidden /></span>
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-warning text-[#2a1400]"><Bug className="h-5 w-5" aria-hidden /></span>
       <div className="min-w-0 text-sm leading-6">
         <div className="font-semibold text-fg">Bug hunt{n > 0 ? `: ${n} ${n === 1 ? 'bug is' : 'bugs are'} hiding in this program` : ''}</div>
         <p className="text-dim">The program in the editor is already written, but it does not work. Read it, run it, find what is wrong and fix it. Change as little as you can: do not write it again from scratch.</p>

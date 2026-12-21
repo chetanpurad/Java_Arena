@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,22 +8,15 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
     <title>JavaArena</title>
-    <script>
-      // Apply the saved theme before first paint to avoid a flash.
-      try {
-        var t = localStorage.getItem('javaarena-theme') || 'system';
-        if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
-      } catch (e) {}
-    </script>
   </head>
   <body>
     <div id="root">
       <!-- Shown until the site has loaded; replaced as soon as it starts. -->
       <style>
-        .ja-wait { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; font-family: Inter, system-ui, 'Segoe UI', sans-serif; background: #f8f7ff; color: #1e1b3a; }
-        .dark .ja-wait { background: #0f0d20; color: #f1efff; }
+        .ja-wait { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; font-family: Inter, system-ui, 'Segoe UI', sans-serif; background: #070707; color: #f6f3ea; }
+        .dark .ja-wait { background: #070707; color: #f6f3ea; }
         .ja-wait div { text-align: center; max-width: 26rem; }
-        .ja-wait i { display: block; width: 36px; height: 36px; margin: 0 auto 20px; border: 3px solid rgba(127, 127, 127, .3); border-top-color: #7c5cfc; border-radius: 50%; animation: ja-spin 1s linear infinite; }
+        .ja-wait i { display: block; width: 36px; height: 36px; margin: 0 auto 20px; border: 3px solid rgba(127, 127, 127, .3); border-top-color: #e8b83a; border-radius: 50%; animation: ja-spin 1s linear infinite; }
         .ja-wait b { display: block; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
         .ja-wait p { margin: 8px 0 0; font-size: 14px; line-height: 1.6; opacity: .75; }
         @keyframes ja-spin { to { transform: rotate(360deg); } }

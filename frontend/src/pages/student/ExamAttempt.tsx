@@ -66,8 +66,8 @@ function Finished({ attemptId, initial }: { attemptId: string; initial: Result }
     <div className="grid min-h-screen place-items-center bg-bg p-4">
       <Card className="w-full max-w-md animate-scale-in p-8 text-center">
         {r.malpractice
-          ? <span className="coin-in mx-auto inline-block rounded-full bg-danger px-4 py-1.5 text-sm font-extrabold uppercase tracking-widest text-white">Malpractice</span>
-          : <span className="coin-in grad mx-auto grid h-14 w-14 place-items-center rounded-full text-white shadow-pop"><CheckCircle2 className="h-6 w-6" /></span>}
+          ? <span className="coin-in mx-auto inline-block rounded-full bg-danger px-4 py-1.5 text-sm font-extrabold uppercase tracking-widest text-[#2a0606]">Malpractice</span>
+          : <span className="coin-in grad mx-auto grid h-14 w-14 place-items-center rounded-full text-accent-fg shadow-pop"><CheckCircle2 className="h-6 w-6" /></span>}
         <h1 className="mt-4 text-lg font-semibold">Examination submitted</h1>
         <p className="mt-1 text-sm text-dim">{r.exam.title}</p>
         {r.malpractice ? (
@@ -576,7 +576,7 @@ export default function ExamAttempt() {
                         className={cn('flex w-full items-start gap-3 rounded-lg border px-4 py-3.5 text-left text-[0.9rem] transition-colors',
                           selected ? 'select-pop border-accent bg-accent-soft ring-2 ring-accent/30' : 'border-strong bg-surface hover:bg-subtle')}>
                         <span className={cn('mt-0.5 grid h-5 w-5 shrink-0 place-items-center border text-2xs font-semibold',
-                          q.mcq!.allow_multiple ? 'rounded' : 'rounded-full', selected ? 'pop grad border-transparent text-white' : 'border-strong text-faint')}>
+                          q.mcq!.allow_multiple ? 'rounded' : 'rounded-full', selected ? 'pop grad border-transparent text-accent-fg' : 'border-strong text-faint')}>
                           {String.fromCharCode(65 + i)}
                         </span>
                         <span className="whitespace-pre-wrap">{o.text}</span>

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, EyeOff, ShieldCheck, Terminal, GraduationCap, ClipboardCheck } from 'lucide-react';
-import { Logo, ThemeToggle } from '@/components/AppShell';
+import { Logo } from '@/components/AppShell';
 import { Input } from '@/components/ui';
 import { IdCard, Tilt } from '@/components/motion';
 
@@ -30,7 +30,6 @@ export function AuthLayout({ portal = 'student', title, subtitle, children, foot
       <div className="flex min-h-screen flex-col px-6 py-6 sm:px-10">
         <div className="flex items-center justify-between">
           <Link to="/"><Logo /></Link>
-          <ThemeToggle />
         </div>
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="page-in w-full max-w-sm">
@@ -44,13 +43,13 @@ export function AuthLayout({ portal = 'student', title, subtitle, children, foot
         <p className="text-center text-xs text-faint">JavaArena - Java learning and coding assessment platform</p>
       </div>
 
-      <aside className="relative hidden overflow-hidden text-white lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-10 lg:p-12"
-        style={{ background: 'linear-gradient(140deg, #6d4cf5 0%, #a855f7 45%, #ec4899 100%)' }}>
+      <aside className="relative hidden overflow-hidden border-l border-ink text-[#f6f3ea] lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-10 lg:p-12"
+        style={{ background: 'radial-gradient(60% 50% at 70% 20%, rgba(232,184,58,0.22), transparent 70%), radial-gradient(50% 45% at 15% 90%, rgba(245,146,22,0.14), transparent 70%), #0a0a09' }}>
         {/* Soft shapes floating behind the card */}
-        <span className="float-slow pointer-events-none absolute -left-10 top-16 h-44 w-44 rounded-[48px] bg-white/15" aria-hidden />
-        <span className="float pointer-events-none absolute right-10 top-10 h-20 w-20 rounded-full bg-sky-300/50" aria-hidden />
-        <span className="float-slow pointer-events-none absolute bottom-10 right-[-3rem] h-56 w-56 rounded-full bg-white/10" aria-hidden />
-        <span className="float pointer-events-none absolute bottom-24 left-16 h-12 w-12 rounded-2xl bg-amber-300/70" aria-hidden />
+        <span className="float-slow pointer-events-none absolute -left-10 top-16 h-44 w-44 rounded-[48px] border border-[#e8b83a]/25 bg-[#e8b83a]/5" aria-hidden />
+        <span className="float pointer-events-none absolute right-10 top-10 h-20 w-20 rounded-full bg-[#e8b83a]/40" aria-hidden />
+        <span className="float-slow pointer-events-none absolute bottom-10 right-[-3rem] h-56 w-56 rounded-full border border-[#e8b83a]/20 bg-[#e8b83a]/5" aria-hidden />
+        <span className="float pointer-events-none absolute bottom-24 left-16 h-12 w-12 rounded-2xl bg-[#fde28a]/60" aria-hidden />
 
         <div className="relative w-full max-w-md">
           <IdCard portal={portal} id={live?.id ?? ''} name={live?.name} secret={live?.secret ?? 0} focus={live?.focus} deniedKey={deniedKey} />
@@ -58,9 +57,9 @@ export function AuthLayout({ portal = 'student', title, subtitle, children, foot
         <ul className="stagger relative grid w-full max-w-md gap-3">
           {POINTS[portal].map((p) => (
             <li key={p.title}>
-              <Tilt max={6} className="flex gap-4 rounded-2xl border border-white/25 bg-white/15 px-4 py-3 backdrop-blur">
-                <span className="lift-2 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-violet-600"><p.icon className="h-5 w-5" /></span>
-                <span><span className="block text-[0.9375rem] font-bold">{p.title}</span><span className="block text-sm text-white/80">{p.text}</span></span>
+              <Tilt max={6} className="flex gap-4 rounded-2xl border border-[#e8b83a]/20 bg-white/5 px-4 py-3 backdrop-blur">
+                <span className="lift-2 grid h-10 w-10 shrink-0 place-items-center grad rounded-xl text-accent-fg"><p.icon className="h-5 w-5" /></span>
+                <span><span className="block text-[0.9375rem] font-bold">{p.title}</span><span className="block text-sm text-[#b2ac9c]">{p.text}</span></span>
               </Tilt>
             </li>
           ))}

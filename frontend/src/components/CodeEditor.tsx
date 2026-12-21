@@ -60,15 +60,15 @@ function setup() {
   monaco.editor.defineTheme('javaarena-dark', {
     base: 'vs-dark', inherit: true,
     rules: [
-      { token: 'keyword', foreground: 'c4b5fd' }, { token: 'string', foreground: 'a5d6a7' },
+      { token: 'keyword', foreground: 'f2ca60' }, { token: 'string', foreground: 'a5d6a7' },
       { token: 'number', foreground: 'f6c177' }, { token: 'comment', foreground: '6e6e7a', fontStyle: 'italic' },
       { token: 'type', foreground: '82b1ff' }, { token: 'annotation', foreground: 'c792ea' },
     ],
     colors: {
-      'editor.background': '#18162f', 'editor.foreground': '#e9e7ff', 'editorLineNumber.foreground': '#5d588c',
-      'editorLineNumber.activeForeground': '#b4aed8', 'editor.lineHighlightBackground': '#211e42',
-      'editor.selectionBackground': '#7c5cfc55', 'editorCursor.foreground': '#f472b6', 'editorIndentGuide.background1': '#2a2652',
-      'editorGutter.background': '#18162f', 'scrollbarSlider.background': '#3f3f4680',
+      'editor.background': '#0b0b0a', 'editor.foreground': '#f1eee4', 'editorLineNumber.foreground': '#5a564a',
+      'editorLineNumber.activeForeground': '#b2ac9c', 'editor.lineHighlightBackground': '#161512',
+      'editor.selectionBackground': '#e8b83a40', 'editorCursor.foreground': '#e8b83a', 'editorIndentGuide.background1': '#22201b',
+      'editorGutter.background': '#0b0b0a', 'scrollbarSlider.background': '#3f3f4680',
     },
   });
   monaco.editor.defineTheme('javaarena-light', {

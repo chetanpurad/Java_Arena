@@ -2,63 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Design tokens: "colourful and soft". Lavender pages, white rounded cards with soft shadows,
-   and a violet-to-pink gradient for the main actions. --ink is the soft outline of cards and fields. */
+/* Design tokens: "black and gold". Black pages, near-black rounded cards, gold for the main
+   actions and highlights. The site has this one look only (no light version).
+   --ink is the soft outline of cards and fields. */
 :root {
-  --bg: 248 247 255;
-  --surface: 255 255 255;
-  --subtle: 244 242 254;
-  --muted: 232 229 250;
-  --border: 235 232 248;
-  --border-strong: 214 209 240;
-  --ink: 226 222 246;
-  --fg: 30 27 58;
-  --fg-dim: 92 88 125;
-  --fg-faint: 142 138 170;
-  --accent: 124 92 252;
-  --accent-2: 236 72 153;
-  --accent-3: 56 189 248;
-  --accent-fg: 255 255 255;
-  --accent-soft: 237 233 254;
-  --accent-text: 104 62 236;
-  --success: 13 148 94;
-  --success-soft: 220 252 235;
-  --warning: 194 105 6;
-  --warning-soft: 254 243 199;
-  --danger: 222 44 72;
-  --danger-soft: 255 228 233;
-  --info: 12 122 204;
-  --info-soft: 224 242 254;
-  --editor: 24 22 48;
-  color-scheme: light;
-}
-
-.dark {
-  --bg: 15 13 32;
-  --surface: 25 22 50;
-  --subtle: 34 30 66;
-  --muted: 48 43 88;
-  --border: 42 37 80;
-  --border-strong: 68 61 118;
-  --ink: 56 50 102;
-  --fg: 241 239 255;
-  --fg-dim: 180 174 216;
-  --fg-faint: 124 118 164;
-  --accent: 147 120 255;
-  --accent-2: 244 114 182;
-  --accent-3: 56 189 248;
-  --accent-fg: 255 255 255;
-  --accent-soft: 48 38 104;
-  --accent-text: 192 175 255;
-  --success: 52 211 153;
-  --success-soft: 12 50 40;
-  --warning: 251 191 36;
-  --warning-soft: 60 44 8;
-  --danger: 251 113 133;
-  --danger-soft: 74 18 34;
-  --info: 96 180 250;
-  --info-soft: 18 44 80;
-  --editor: 12 10 26;
+  --bg: 7 7 7;
+  --surface: 17 17 16;
+  --subtle: 26 25 23;
+  --muted: 40 38 34;
+  --border: 34 33 30;
+  --border-strong: 62 58 48;
+  --ink: 46 43 36;
+  --fg: 246 243 234;
+  --fg-dim: 178 172 156;
+  --fg-faint: 118 113 100;
+  --accent: 232 184 58;
+  --accent-2: 245 146 22;
+  --accent-3: 253 226 138;
+  --accent-fg: 22 16 2;
+  --accent-soft: 48 37 10;
+  --accent-text: 242 202 96;
+  --success: 74 222 128;
+  --success-soft: 12 44 26;
+  --warning: 251 146 60;
+  --warning-soft: 62 30 8;
+  --danger: 248 113 113;
+  --danger-soft: 72 18 18;
+  --info: 96 165 250;
+  --info-soft: 16 36 70;
+  --editor: 11 11 10;
   color-scheme: dark;
 }
 
@@ -70,9 +42,9 @@
   body::before {
     content: ''; position: fixed; inset: -15%; z-index: -1; pointer-events: none;
     background:
-      radial-gradient(38% 34% at calc(18% + var(--px) * 5%) calc(14% + var(--py) * 5%), rgb(var(--accent) / 0.22), transparent 70%),
-      radial-gradient(34% 34% at calc(86% - var(--px) * 6%) calc(22% + var(--py) * 4%), rgb(var(--accent-2) / 0.16), transparent 70%),
-      radial-gradient(44% 40% at calc(58% + var(--px) * 4%) calc(96% - var(--py) * 5%), rgb(var(--accent-3) / 0.18), transparent 70%);
+      radial-gradient(38% 34% at calc(18% + var(--px) * 5%) calc(14% + var(--py) * 5%), rgb(var(--accent) / 0.13), transparent 70%),
+      radial-gradient(34% 34% at calc(86% - var(--px) * 6%) calc(22% + var(--py) * 4%), rgb(var(--accent-2) / 0.08), transparent 70%),
+      radial-gradient(44% 40% at calc(58% + var(--px) * 4%) calc(96% - var(--py) * 5%), rgb(var(--accent-3) / 0.06), transparent 70%);
     animation: drift 16s ease-in-out infinite alternate;
   }
   ::selection { background: rgb(var(--accent) / 0.28); }
@@ -88,9 +60,9 @@
   .skeleton { @apply rounded-md bg-muted/70; }
   .tabular { font-variant-numeric: tabular-nums; }
   /* The violet-to-pink gradient, as a fill and as text. */
-  .grad { background-image: linear-gradient(110deg, rgb(var(--accent)), rgb(var(--accent-2))); }
+  .grad { background-image: linear-gradient(110deg, rgb(var(--accent-3)), rgb(var(--accent)) 45%, rgb(var(--accent-2))); }
   .grad-3 { background-image: linear-gradient(120deg, rgb(var(--accent-3)), rgb(var(--accent)) 45%, rgb(var(--accent-2))); }
-  .marker { background-image: linear-gradient(110deg, rgb(var(--accent)), rgb(var(--accent-2))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .marker { background-image: linear-gradient(110deg, rgb(var(--accent-3)), rgb(var(--accent)) 50%, rgb(var(--accent-2))); -webkit-background-clip: text; background-clip: text; color: transparent; }
   /* Frosted panel */
   .glass { background: rgb(var(--surface) / 0.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
   /* Small capital label used above sections. */
@@ -98,12 +70,12 @@
 }
 
 /* highlight.js token colours for code blocks (dark surface in both themes) */
-.hljs-keyword, .hljs-literal, .hljs-built_in { color: #c4b5fd; }
+.hljs-keyword, .hljs-literal, .hljs-built_in { color: #f2ca60; }
 .hljs-string, .hljs-regexp { color: #86efac; }
 .hljs-number { color: #fcd34d; }
-.hljs-comment { color: #8480a8; font-style: italic; }
+.hljs-comment { color: #7c7768; font-style: italic; }
 .hljs-title, .hljs-title.class_, .hljs-title.function_ { color: #7dd3fc; }
-.hljs-type, .hljs-params { color: #d6d3f0; }
+.hljs-type, .hljs-params { color: #ddd8c8; }
 .hljs-meta, .hljs-annotation { color: #f9a8d4; }
 
 /* ==== Animations (see components/motion.tsx) ==========================================
@@ -113,9 +85,9 @@
 
 /* ---- 3D tilt: a card leans toward the mouse and a soft light follows it ---- */
 .tilt3d { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0); transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 260ms; transform-style: preserve-3d; will-change: transform; position: relative; }
-.tilt3d.tilting { transition: transform 60ms linear, box-shadow 260ms; box-shadow: 0 2px 4px rgb(40 20 120 / 0.05), 0 26px 50px -18px rgb(80 50 190 / 0.35); }
+.tilt3d.tilting { transition: transform 60ms linear, box-shadow 260ms; box-shadow: 0 0 0 1px rgb(var(--accent) / 0.35), 0 26px 60px -18px rgb(var(--accent) / 0.3); }
 .tilt3d::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 260ms;
-  background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgb(255 255 255 / 0.5), transparent 46%); mix-blend-mode: soft-light; }
+  background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgb(var(--accent-3) / 0.16), transparent 46%); }
 .tilt3d.tilting::after { opacity: 1; }
 /* Children can float above the card surface. */
 .lift-1 { transform: translateZ(24px); } .lift-2 { transform: translateZ(48px); } .lift-3 { transform: translateZ(80px); }
@@ -125,7 +97,7 @@
 .btn:active:not(:disabled) { transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(0.96); }
 .btn > svg { transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .btn:hover:not(:disabled) > svg:not(.animate-spin) { transform: translateX(2px) scale(1.1); }
-.btn-grad { background-image: linear-gradient(110deg, rgb(var(--accent)), rgb(var(--accent-2))); background-size: 160% 100%; background-position: 0% 0; box-shadow: 0 8px 22px -8px rgb(var(--accent) / 0.7); }
+.btn-grad { background-image: linear-gradient(110deg, rgb(var(--accent-3)), rgb(var(--accent)) 45%, rgb(var(--accent-2))); background-size: 160% 100%; background-position: 0% 0; box-shadow: 0 8px 22px -8px rgb(var(--accent) / 0.7); }
 .btn-grad:hover:not(:disabled) { background-position: 100% 0; box-shadow: 0 12px 28px -8px rgb(var(--accent-2) / 0.75); transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), background-position 500ms ease, box-shadow 200ms; }
 @keyframes glow-pulse { 0%, 100% { box-shadow: 0 8px 22px -8px rgb(var(--accent) / 0.7), 0 0 0 0 rgb(var(--accent) / 0.45); } 60% { box-shadow: 0 8px 22px -8px rgb(var(--accent) / 0.7), 0 0 0 12px rgb(var(--accent) / 0); } }
 .glow-pulse { animation: glow-pulse 1600ms ease-out infinite; }
@@ -177,7 +149,8 @@
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 .skeleton { animation: shimmer 1500ms linear infinite; background-image: linear-gradient(90deg, rgb(var(--muted) / 0.7) 25%, rgb(var(--surface)) 50%, rgb(var(--muted) / 0.7) 75%); background-size: 200% 100%; }
 @keyframes hue { to { filter: hue-rotate(360deg); } }
-.hologram { background: conic-gradient(from 0deg, #a78bfa, #f472b6, #38bdf8, #a7f3d0, #a78bfa); animation: hue 4s linear infinite; }
+@keyframes holo-turn { to { transform: rotate(360deg); } }
+.hologram { background: conic-gradient(from 0deg, #fde68a, #b8860b, #fff7d6, #e8b83a, #7a5a10, #fde68a); animation: holo-turn 5s linear infinite; }
 
 /* ---- Coin: an icon that flips over in 3D ---- */
 @keyframes coin-in { from { opacity: 0; transform: perspective(600px) rotateY(-540deg) scale(0.3); } to { opacity: 1; transform: perspective(600px) rotateY(0) scale(1); } }

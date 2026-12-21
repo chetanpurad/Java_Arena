@@ -1,11 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, ClipboardList, Code2, FileText, LayoutDashboard, ListChecks, LogOut, Monitor, Moon, Settings, Sun, Terminal, Trophy, Users, UsersRound, History, Menu as MenuIcon, User as UserIcon, type LucideIcon,
+  BarChart3, ClipboardList, Code2, FileText, LayoutDashboard, ListChecks, LogOut, Settings, Terminal, Trophy, Users, UsersRound, History, Menu as MenuIcon, User as UserIcon, type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { facultyLoginPath, useAuth } from '@/lib/auth';
-import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { Avatar, IconButton, Menu, MenuItem } from './ui';
 import { playGoodbye } from './motion';
@@ -52,21 +51,14 @@ const STUDENT_NAV: NavGroup[] = [
 export function Logo({ className }: { className?: string }) {
   return (
     <span className={cn('inline-flex items-center gap-2 font-extrabold tracking-tight', className)}>
-      <span className="grid h-7 w-7 place-items-center grad rounded-xl text-white shadow-card">
+      <span className="grid h-7 w-7 place-items-center grad rounded-xl text-accent-fg shadow-card">
         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M8 7l-5 5 5 5M16 7l5 5-5 5" /><path d="M13.5 5l-3 14" className="stroke-pink-200" />
+          <path d="M8 7l-5 5 5 5M16 7l5 5-5 5" /><path d="M13.5 5l-3 14" className="stroke-[#7a4a00]" />
         </svg>
       </span>
       <span className="text-[1.0625rem]">Java<span className="marker">Arena</span></span>
     </span>
   );
-}
-
-export function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
-  const next = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light';
-  const Icon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
-  return <IconButton key={theme} className="spin-once" icon={Icon} label={`Theme: ${theme}. Switch to ${next}`} onClick={() => setTheme(next)} />;
 }
 
 function Sidebar({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () => void }) {
@@ -81,9 +73,9 @@ function Sidebar({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () =
               <li key={item.to}>
                 <NavLink to={item.to} end={item.end} onClick={onNavigate}
                   className={({ isActive }) => cn('nav-link group flex items-center gap-2.5 rounded-xl border px-2.5 py-[0.4rem] text-sm font-medium transition-colors',
-                    isActive ? 'pill-in grad border-transparent font-semibold text-white shadow-[0_8px_18px_-8px_rgb(var(--accent)/0.8)]' : 'border-transparent text-dim hover:bg-subtle hover:text-fg')}>
+                    isActive ? 'pill-in grad border-transparent font-semibold text-accent-fg shadow-[0_8px_18px_-8px_rgb(var(--accent)/0.8)]' : 'border-transparent text-dim hover:bg-subtle hover:text-fg')}>
                   {({ isActive }) => (<>
-                    <item.icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-white' : 'text-faint group-hover:text-accent-text')} />
+                    <item.icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-accent-fg' : 'text-faint group-hover:text-accent-text')} />
                     {item.label}
                   </>)}
                 </NavLink>
@@ -163,7 +155,6 @@ export function AppShell({ area }: { area: 'faculty' | 'student' }) {
             <Link to={base} className="lg:hidden"><Logo /></Link>
           </div>
           <div className="flex items-center gap-1.5">
-            <ThemeToggle />
             <Menu trigger={
               <button type="button" className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 transition-colors hover:bg-accent-soft" aria-label="Account menu">
                 <Avatar name={user?.full_name} className="h-7 w-7" />

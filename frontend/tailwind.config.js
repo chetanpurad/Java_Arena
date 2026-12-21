@@ -34,8 +34,8 @@ export default {
       borderRadius: { sm: '6px', DEFAULT: '8px', md: '12px', lg: '14px', xl: '20px', '2xl': '26px' },
       fontSize: { '2xs': ['0.6875rem', '1rem'] },
       boxShadow: {
-        card: '0 1px 2px rgb(40 20 120 / 0.04), 0 10px 28px -14px rgb(80 50 190 / 0.22)',
-        pop: '0 4px 10px rgb(40 20 120 / 0.06), 0 30px 60px -20px rgb(70 40 180 / 0.4)',
+        card: 'inset 0 1px 0 rgb(255 255 255 / 0.04), 0 10px 30px -16px rgb(0 0 0 / 0.9)',
+        pop: '0 0 0 1px rgb(232 184 58 / 0.18), 0 30px 70px -20px rgb(0 0 0 / 0.95)',
       },
       keyframes: {
         'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },

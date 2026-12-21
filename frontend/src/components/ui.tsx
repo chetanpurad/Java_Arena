@@ -50,7 +50,7 @@ export function EmptyState({ icon: Icon, title, description, action, className }
 }) {
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-14 text-center', className)}>
-      {Icon && <div className="mb-4 grid h-11 w-11 place-items-center float grad rounded-2xl text-white shadow-card"><Icon className="h-5 w-5" /></div>}
+      {Icon && <div className="mb-4 grid h-11 w-11 place-items-center float grad rounded-2xl text-accent-fg shadow-card"><Icon className="h-5 w-5" /></div>}
       <h3 className="text-base font-bold">{title}</h3>
       {description && <p className="mt-1 max-w-sm text-sm text-dim">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
@@ -91,10 +91,10 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary: 'bg-accent text-accent-fg shadow-[0_8px_20px_-8px_rgb(var(--accent)/0.7)] hover:brightness-110',
-  accent: 'btn-grad text-white',
+  accent: 'btn-grad text-accent-fg',
   secondary: 'border border-strong bg-surface text-fg shadow-card hover:bg-subtle',
   ghost: 'text-dim hover:bg-subtle hover:text-fg',
-  danger: 'bg-danger text-white hover:brightness-110 dark:text-[#1e1b3a]',
+  danger: 'bg-danger text-[#2a0606] hover:brightness-110',
 };
 const buttonSizes = { sm: 'h-8 px-3 text-[0.8125rem] gap-1.5', md: 'h-9 px-4 text-sm gap-2', lg: 'h-11 px-5 text-[0.9375rem] gap-2' };
 
@@ -239,7 +239,7 @@ export function PageHeader({ title, description, actions, back }: { title: React
 
 export function Stat({ label, value, hint, icon: Icon, tone = 'neutral' }: { label: string; value: ReactNode; hint?: ReactNode; icon?: LucideIcon; tone?: Tone }) {
   const tones: Record<Tone, string> = {
-    neutral: 'bg-subtle text-dim', accent: 'grad text-white', success: 'bg-success-soft text-success',
+    neutral: 'bg-subtle text-dim', accent: 'grad text-accent-fg', success: 'bg-success-soft text-success',
     warning: 'bg-warning-soft text-warning', danger: 'bg-danger-soft text-danger', info: 'bg-info-soft text-info',
   };
   return (
@@ -268,7 +268,7 @@ export function Badge({ tone = 'neutral', children, className, dot }: { tone?: T
 }
 
 export function Avatar({ name, className }: { name?: string; className?: string }) {
-  return <span className={cn('grid h-8 w-8 shrink-0 place-items-center grad rounded-full text-xs font-bold text-white', className)}>{initials(name)}</span>;
+  return <span className={cn('grid h-8 w-8 shrink-0 place-items-center grad rounded-full text-xs font-bold text-accent-fg', className)}>{initials(name)}</span>;
 }
 
 export function ProgressBar({ value, className, tone = 'accent' }: { value: number; className?: string; tone?: 'accent' | 'success' }) {
@@ -368,7 +368,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
   const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' };
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center">
-      <div className="fixed inset-0 animate-fade-in bg-[#1e1b3a]/40 backdrop-blur-sm" onClick={onClose} />
+      <div className="fixed inset-0 animate-fade-in bg-black/70 backdrop-blur-sm" onClick={onClose} />
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId}
         className={cn('relative my-8 w-full animate-scale-in rounded-2xl border border-ink bg-surface shadow-pop outline-none', widths[size])}>
         <div className="flex items-start justify-between gap-4 border-b px-5 py-4">

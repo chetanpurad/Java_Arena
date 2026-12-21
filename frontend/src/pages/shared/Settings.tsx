@@ -1,20 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, LogOut, Monitor, Moon, ScrollText, Server, Sun, XCircle } from 'lucide-react';
+import { CheckCircle2, LogOut, ScrollText, Server, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { facultyLoginPath, isFaculty, useAuth } from '@/lib/auth';
-import { useTheme, type ThemeChoice } from '@/lib/theme';
 import { cn, timeAgo } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
 import { Badge, Button, Card, CardHeader, EmptyState, Field, PageHeader, QueryState, SkeletonRows, Table, Td, Th, Tr } from '@/components/ui';
 import { PasswordInput } from '../auth/AuthLayout';
 import { passwordProblem } from '../auth/Register';
-
-const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
-  { value: 'light', label: 'Light', icon: Sun }, { value: 'dark', label: 'Dark', icon: Moon }, { value: 'system', label: 'System', icon: Monitor },
-];
 
 interface AuditRow { id: number; actor: string; action: string; summary: string; created_at: string }
 
@@ -84,7 +79,6 @@ function AuditLog() {
 
 export default function Settings() {
   const { user, logout } = useAuth();
-  const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const faculty = isFaculty(user);
   const [form, setForm] = useState({ current: '', next: '', confirm: '' });
@@ -118,22 +112,8 @@ export default function Settings() {
 
   return (
     <Page>
-      <PageHeader title="Settings" description="Appearance, security and session." />
+      <PageHeader title="Settings" description="Security and session." />
       <div className="space-y-6">
-        <Card>
-          <CardHeader title="Appearance" description="Choose how JavaArena looks on this device." />
-          <div className="grid gap-3 p-5 sm:grid-cols-3">
-            {THEMES.map((t) => (
-              <button key={t.value} type="button" onClick={() => setTheme(t.value)} aria-pressed={theme === t.value}
-                className={cn('flex items-center gap-3 rounded-lg border px-4 py-3 text-left text-sm font-medium transition-colors',
-                  theme === t.value ? 'grad border-transparent text-white' : 'border-strong hover:bg-subtle')}>
-                <t.icon className="h-4 w-4" />{t.label}
-                {theme === t.value && <CheckCircle2 className="ml-auto h-4 w-4" />}
-              </button>
-            ))}
-          </div>
-        </Card>
-
         <Card>
           <CardHeader title="Password" description="Changing your password signs out your other sessions." />
           <form onSubmit={submit} className="space-y-4 p-5" noValidate>
