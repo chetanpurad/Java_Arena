@@ -61,7 +61,7 @@
 @layer base {
   * { @apply border-border; }
   html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-  body { @apply bg-bg text-fg font-sans text-sm; }
+  body { @apply bg-bg text-fg font-sans text-sm; font-feature-settings: 'cv11', 'ss01'; }
   ::selection { background: rgb(var(--accent) / 0.7); color: rgb(var(--accent-fg)); }
   :focus-visible { outline: 2px solid rgb(var(--fg)); outline-offset: 2px; }
   h1, h2, h3, h4 { letter-spacing: -0.025em; }
@@ -72,7 +72,7 @@
 }
 
 @layer components {
-  .skeleton { @apply animate-pulse rounded-md bg-muted/70; }
+  .skeleton { @apply rounded-md bg-muted/70; }
   .tabular { font-variant-numeric: tabular-nums; }
   /* Lime marker stroke behind a word, as if drawn with a highlighter. */
   .marker { background: linear-gradient(transparent 58%, rgb(var(--accent)) 58%, rgb(var(--accent)) 94%, transparent 94%); padding: 0 0.08em; }
@@ -159,6 +159,81 @@
 /* A rubber stamp slammed onto the page. */
 @keyframes stamp { 0% { transform: scale(2.6) rotate(-14deg); opacity: 0; } 55% { transform: scale(0.92) rotate(-4deg); opacity: 1; } 75% { transform: scale(1.06) rotate(-6deg); } 100% { transform: scale(1) rotate(-5deg); opacity: 1; } }
 .stamp { animation: stamp 520ms 250ms cubic-bezier(0.3, 0, 0.2, 1) both; }
+
+/* ---- More animations ---------------------------------------------------------------- */
+@keyframes pop { 0% { transform: scale(0.4); opacity: 0; } 60% { transform: scale(1.18); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+.pop { animation: pop 320ms cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+@keyframes select-pop { 0% { transform: scale(0.985); } 55% { transform: scale(1.012); } 100% { transform: scale(1); } }
+.select-pop { animation: select-pop 260ms ease-out both; }
+
+/* Typing meter under a field: one bar per character. */
+@keyframes bar-pop { 0% { transform: scaleY(0.2); opacity: 0; } 60% { transform: scaleY(1.9); opacity: 1; } 100% { transform: scaleY(1); opacity: 1; } }
+.meter-bar { transform-origin: bottom; animation: bar-pop 240ms cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+/* A lime line sweeps under the field while it has focus. */
+.field-fx { position: relative; }
+.field-fx::after { content: ''; position: absolute; left: 4px; right: 4px; bottom: 0; height: 3px; background: rgb(var(--accent)); border: 1px solid rgb(var(--ink)); border-radius: 2px; transform: scaleX(0); transform-origin: left; transition: transform 380ms cubic-bezier(0.6, 0, 0.2, 1); pointer-events: none; }
+.field-fx:focus-within::after { transform: scaleX(1); }
+@keyframes key-ring { from { transform: scale(0.6); opacity: 0.9; } to { transform: scale(2.4); opacity: 0; } }
+.key-ring { animation: key-ring 420ms ease-out both; }
+@keyframes arrow-in { from { transform: translateX(-10px); opacity: 0; } to { transform: none; opacity: 1; } }
+.arrow-in { animation: arrow-in 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes ink-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(var(--fg) / 0.35); } 60% { box-shadow: 0 0 0 9px rgb(var(--fg) / 0); } }
+.ink-pulse { animation: ink-pulse 1400ms ease-out infinite; }
+
+/* Buttons: lift a little, the icon nudges, a light sweeps across. */
+.btn { position: relative; overflow: hidden; }
+.btn:hover:not(:disabled) { transform: translateY(-1px); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn > svg { transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.btn:hover:not(:disabled) > svg:not(.animate-spin) { transform: translateX(2px) scale(1.08); }
+.btn-shine::before { content: ''; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.55), transparent); transform: skewX(-18deg); transition: left 0s; pointer-events: none; }
+.btn-shine:hover:not(:disabled)::before { left: 130%; transition: left 650ms ease-out; }
+
+/* Menu: the lime pill slides in, icons wiggle. */
+@keyframes pill-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.pill-in { animation: pill-in 340ms cubic-bezier(0.6, 0, 0.2, 1) both; }
+@keyframes wiggle { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-14deg); } 65% { transform: rotate(10deg); } }
+.nav-link:hover svg { animation: wiggle 420ms ease-in-out; }
+@keyframes spin-once { from { transform: rotate(-180deg) scale(0.5); opacity: 0; } to { transform: none; opacity: 1; } }
+.spin-once svg { animation: spin-once 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* Table rows arrive one after another. */
+@keyframes row-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+.row-in { animation: row-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.row-in:nth-child(2) { animation-delay: 40ms; } .row-in:nth-child(3) { animation-delay: 80ms; } .row-in:nth-child(4) { animation-delay: 120ms; }
+.row-in:nth-child(5) { animation-delay: 160ms; } .row-in:nth-child(6) { animation-delay: 200ms; } .row-in:nth-child(7) { animation-delay: 240ms; }
+.row-in:nth-child(8) { animation-delay: 280ms; } .row-in:nth-child(9) { animation-delay: 320ms; } .row-in:nth-child(n + 10) { animation-delay: 360ms; }
+/* List rows: the title slides on hover. */
+.row-hover .row-title { transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.row-hover:hover .row-title { transform: translateX(6px); }
+
+/* Loading placeholders shimmer instead of blinking. */
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.skeleton { animation: shimmer 1500ms linear infinite; background-image: linear-gradient(90deg, rgb(var(--muted) / 0.7) 25%, rgb(var(--surface)) 50%, rgb(var(--muted) / 0.7) 75%); background-size: 200% 100%; }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+.float { animation: float 2600ms ease-in-out infinite; }
+@keyframes underline-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.tab-line { animation: underline-in 300ms cubic-bezier(0.6, 0, 0.2, 1) both; }
+@keyframes title-in { from { clip-path: inset(0 0 100% 0); transform: translateY(40%); } to { clip-path: inset(0 0 -20% 0); transform: none; } }
+.title-in { animation: title-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.dot-live { animation: rec-blink 1600ms ease-in-out infinite; }
+
+/* Run / Submit: compile, run, check. */
+@keyframes step-on { 0%, 100% { opacity: 0.35; transform: none; } 50% { opacity: 1; transform: translateY(-3px); } }
+.run-step { animation: step-on 1500ms ease-in-out infinite; }
+.run-step:nth-child(2) { animation-delay: 500ms; } .run-step:nth-child(3) { animation-delay: 1000ms; }
+@keyframes run-track { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
+.run-track { animation: run-track 1300ms cubic-bezier(0.5, 0, 0.5, 1) infinite; }
+
+/* Last minute of an examination: the clock beats. */
+@keyframes heartbeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.09); } 30% { transform: scale(1); } 45% { transform: scale(1.06); } }
+.heartbeat { animation: heartbeat 1000ms ease-in-out infinite; }
+
+/* Page not found: the digits drop in. */
+@keyframes drop-in { 0% { transform: translateY(-140%) rotate(-12deg); opacity: 0; } 60% { transform: translateY(8%) rotate(4deg); opacity: 1; } 80% { transform: translateY(-4%) rotate(-2deg); } 100% { transform: none; opacity: 1; } }
+.drop-in { display: inline-block; animation: drop-in 700ms cubic-bezier(0.3, 0, 0.2, 1) both; }
+@keyframes tilt { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(14deg); } }
+.tilt { display: inline-block; transform-origin: 50% 90%; animation: tilt 2400ms 900ms ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

@@ -134,7 +134,7 @@ export default function Challenges() {
           {visible.length === 0 ? (
             <Card className="mt-4"><EmptyState icon={SearchX} title="No challenges match" description="Try a different search or filter." action={<Button onClick={clear}>Clear filters</Button>} /></Card>
           ) : (
-            <ol className="mt-4 space-y-3">
+            <ol className="stagger mt-4 space-y-3">
               {visible.map((g) => {
                 const number = groups.findIndex((x) => x.id === g.id) + 1;
                 const done = g.solved === g.problems.length;
@@ -147,7 +147,7 @@ export default function Challenges() {
                         className="flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-subtle/50">
                         <span className={cn('tabular grid h-9 w-9 shrink-0 place-items-center rounded-full border text-sm font-semibold',
                           done ? 'border-success/40 bg-success-soft text-success' : 'border-strong bg-subtle text-dim')}>
-                          {done ? <CheckCircle2 className="h-5 w-5" /> : number}
+                          {done ? <CheckCircle2 className="pop h-5 w-5" /> : number}
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex flex-wrap items-center gap-2">
@@ -162,14 +162,14 @@ export default function Challenges() {
                         <ChevronDown className={cn('h-5 w-5 shrink-0 text-faint transition-transform', expanded && 'rotate-180')} />
                       </button>
                       {expanded && (
-                        <ul id={`topic-${g.id}`} className="animate-fade-in border-t">
+                        <ul id={`topic-${g.id}`} className="stagger border-t">
                           {g.shown.map((p, i) => (
                             <li key={p.id} className="border-b last:border-b-0">
                               <button type="button" onClick={() => navigate(`/student/challenges/${p.id}`)}
-                                className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-subtle/60">
+                                className="row-hover flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-subtle/60">
                                 <StatusIcon status={p.status} />
                                 <span className="tabular w-6 shrink-0 text-xs text-faint">{g.problems.indexOf(p) + 1 || i + 1}.</span>
-                                <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.title}</span>
+                                <span className="row-title min-w-0 flex-1 truncate text-sm font-medium">{p.title}</span>
                                 {p.kind === 'debug' && (
                                   <Badge tone="warning" className="hidden sm:inline-flex"><Bug className="h-3 w-3" />
                                     {p.bug_count > 0 ? `${p.bug_count} ${p.bug_count === 1 ? 'bug' : 'bugs'}` : 'Debug'}</Badge>

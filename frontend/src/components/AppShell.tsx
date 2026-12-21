@@ -8,6 +8,7 @@ import { facultyLoginPath, useAuth } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { Avatar, IconButton, Menu, MenuItem } from './ui';
+import { playGoodbye } from './motion';
 
 interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; adminOnly?: boolean }
 interface NavGroup { title?: string; items: NavItem[] }
@@ -65,7 +66,7 @@ export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
   const next = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light';
   const Icon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
-  return <IconButton icon={Icon} label={`Theme: ${theme}. Switch to ${next}`} onClick={() => setTheme(next)} />;
+  return <IconButton key={theme} className="spin-once" icon={Icon} label={`Theme: ${theme}. Switch to ${next}`} onClick={() => setTheme(next)} />;
 }
 
 function Sidebar({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () => void }) {
@@ -79,8 +80,8 @@ function Sidebar({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () =
             {group.items.filter((item) => !item.adminOnly || user?.role === 'admin').map((item) => (
               <li key={item.to}>
                 <NavLink to={item.to} end={item.end} onClick={onNavigate}
-                  className={({ isActive }) => cn('group flex items-center gap-2.5 rounded-md border px-2.5 py-[0.4rem] text-sm font-medium transition-colors',
-                    isActive ? 'border-ink bg-accent font-semibold text-accent-fg' : 'border-transparent text-dim hover:bg-subtle hover:text-fg')}>
+                  className={({ isActive }) => cn('nav-link group flex items-center gap-2.5 rounded-md border px-2.5 py-[0.4rem] text-sm font-medium transition-colors',
+                    isActive ? 'pill-in border-ink bg-accent font-semibold text-accent-fg' : 'border-transparent text-dim hover:bg-subtle hover:text-fg')}>
                   {({ isActive }) => (<>
                     <item.icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-accent-fg' : 'text-faint group-hover:text-dim')} />
                     {item.label}
@@ -126,8 +127,8 @@ export function AppShell({ area }: { area: 'faculty' | 'student' }) {
   }, [area]);
 
   const signOut = async () => {
+    playGoodbye((user?.full_name ?? '').split(' ')[0] || 'friend');
     await logout();
-    toast.success('Signed out');
     navigate(area === 'faculty' ? facultyLoginPath() : '/login', { replace: true });
   };
 

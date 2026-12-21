@@ -50,7 +50,7 @@ export function EmptyState({ icon: Icon, title, description, action, className }
 }) {
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-14 text-center', className)}>
-      {Icon && <div className="mb-4 grid h-11 w-11 place-items-center rounded-md border border-ink bg-accent text-accent-fg"><Icon className="h-5 w-5" /></div>}
+      {Icon && <div className="mb-4 grid h-11 w-11 place-items-center float rounded-md border border-ink bg-accent text-accent-fg"><Icon className="h-5 w-5" /></div>}
       <h3 className="text-base font-bold">{title}</h3>
       {description && <p className="mt-1 max-w-sm text-sm text-dim">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
@@ -61,7 +61,7 @@ export function EmptyState({ icon: Icon, title, description, action, className }
 export function ErrorState({ error, onRetry, className }: { error: unknown; onRetry?: () => void; className?: string }) {
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-14 text-center', className)}>
-      <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl bg-danger-soft text-danger"><AlertTriangle className="h-5 w-5" /></div>
+      <div className="mb-4 grid h-11 w-11 place-items-center shake rounded-xl bg-danger-soft text-danger"><AlertTriangle className="h-5 w-5" /></div>
       <h3 className="text-sm font-semibold">Couldn't load this</h3>
       <p className="mt-1 max-w-sm text-sm text-dim">{errorMessage(error)}</p>
       {onRetry && <Button variant="secondary" size="sm" className="mt-5" onClick={onRetry}>Try again</Button>}
@@ -102,7 +102,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   { variant = 'secondary', size = 'md', loading, icon: Icon, className, children, disabled, type = 'button', ...rest }, ref) {
   return (
     <button ref={ref} type={type} disabled={disabled || loading}
-      className={cn('inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-semibold transition-[background-color,filter,transform] active:translate-y-px',
+      className={cn('btn inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-semibold', variant === 'accent' && 'btn-shine', ' transition-[background-color,filter,transform] active:translate-y-px',
         'disabled:pointer-events-none disabled:opacity-50', buttonVariants[variant], buttonSizes[size], className)} {...rest}>
       {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : Icon && <Icon className="h-4 w-4" />}
       {children}
@@ -226,7 +226,7 @@ export function PageHeader({ title, description, actions, back }: { title: React
       {back && <div className="mb-3">{back}</div>}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-[1.75rem] font-extrabold leading-tight sm:text-[2rem]">{title}</h1>
+          <h1 className="title-in text-[1.75rem] font-extrabold leading-tight sm:text-[2rem]">{title}</h1>
           {description && <p className="mt-1.5 max-w-2xl text-[0.9375rem] text-dim">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -260,7 +260,7 @@ export function Badge({ tone = 'neutral', children, className, dot }: { tone?: T
   };
   return (
     <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-1.5 py-0.5 text-xs font-semibold', tones[tone], className)}>
-      {dot && <span className="h-1.5 w-1.5 rounded-full bg-current" />}{children}
+      {dot && <span className="dot-live h-1.5 w-1.5 rounded-full bg-current" />}{children}
     </span>
   );
 }
@@ -283,14 +283,17 @@ export function ProgressBar({ value, className, tone = 'accent' }: { value: numb
 
 export function ProgressRing({ value, size = 96, stroke = 8, children }: { value: number; size?: number; stroke?: number; children?: ReactNode }) {
   const r = (size - stroke) / 2, c = 2 * Math.PI * r, v = Math.max(0, Math.min(100, value || 0));
+  // The ring is drawn from empty to its value.
+  const [drawn, setDrawn] = useState(0);
+  useEffect(() => { const f = requestAnimationFrame(() => setDrawn(v)); return () => cancelAnimationFrame(f); }, [v]);
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-muted" />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} strokeLinecap="round"
-          strokeDasharray={c} strokeDashoffset={c - (v / 100) * c} className="stroke-fg transition-all duration-700" />
+          strokeDasharray={c} strokeDashoffset={c - (drawn / 100) * c} className="stroke-fg transition-all duration-1000 ease-out" />
       </svg>
-      <div className="absolute inset-0 grid place-items-center text-center">{children ?? <span className="tabular text-lg font-extrabold">{Math.round(v)}%</span>}</div>
+      <div className="absolute inset-0 grid place-items-center text-center">{children ?? <span className="tabular text-lg font-extrabold"><CountUp value={`${Math.round(v)}%`} /></span>}</div>
     </div>
   );
 }
@@ -303,8 +306,9 @@ export function Tabs<T extends string>({ value, onChange, tabs, className }: {
     <div className={cn('flex gap-1 overflow-x-auto border-b border-ink', className)} role="tablist">
       {tabs.map((t) => (
         <button key={t.value} role="tab" aria-selected={value === t.value} type="button" onClick={() => onChange(t.value)}
-          className={cn('-mb-px flex items-center gap-2 whitespace-nowrap border-b-[3px] px-3 py-2.5 text-sm font-semibold transition-colors',
-            value === t.value ? 'border-fg text-fg' : 'border-transparent text-dim hover:text-fg')}>
+          className={cn('relative -mb-px flex items-center gap-2 whitespace-nowrap border-b-[3px] border-transparent px-3 py-2.5 text-sm font-semibold transition-colors',
+            value === t.value ? 'text-fg' : 'text-dim hover:text-fg')}>
+          {value === t.value && <span className="tab-line absolute inset-x-0 -bottom-[3px] h-[3px] origin-left bg-fg" />}
           {t.label}
           {t.count !== undefined && <span className="tabular rounded border border-strong bg-surface px-1.5 text-xs text-dim">{t.count}</span>}
         </button>
@@ -324,7 +328,7 @@ export function Td({ className, ...rest }: TdHTMLAttributes<HTMLTableCellElement
   return <td className={cn('border-b px-5 py-3 align-middle', className)} {...rest} />;
 }
 export function Tr({ className, ...rest }: HTMLAttributes<HTMLTableRowElement>) {
-  return <tr className={cn('transition-colors last:[&>td]:border-b-0 hover:bg-subtle/50', rest.onClick && 'cursor-pointer', className)} {...rest} />;
+  return <tr className={cn('row-in transition-colors last:[&>td]:border-b-0 hover:bg-subtle/50', rest.onClick && 'cursor-pointer', className)} {...rest} />;
 }
 
 export function Pagination({ page, pageSize, count, onPage }: { page: number; pageSize: number; count: number; onPage: (p: number) => void }) {

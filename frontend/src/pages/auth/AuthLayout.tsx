@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Eye, EyeOff, ShieldCheck, Terminal, GraduationCap, ClipboardCheck } from 'lucide-react';
 import { Logo, ThemeToggle } from '@/components/AppShell';
 import { Input } from '@/components/ui';
-import { TypedCode, type Tok } from '@/components/motion';
+import { LiveCode, signInTokens, TypedCode, type Tok } from '@/components/motion';
 import { cn } from '@/lib/utils';
 
 const ACCEPTED: Tok[] = [
@@ -35,11 +35,15 @@ const POINTS = {
   ],
 };
 
-export function AuthLayout({ portal = 'student', title, subtitle, children, footer, deniedKey }: {
+export function AuthLayout({ portal = 'student', title, subtitle, children, footer, deniedKey, live }: {
   portal?: 'student' | 'faculty'; title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode;
   /** Changes each time a sign-in is refused, so the code card can react. */
   deniedKey?: number;
+  /** What is being typed into the sign-in form: the code card writes it out as it is typed. */
+  live?: { usn: string; password: number; focus: 'usn' | 'password' | null };
 }) {
+  const showLive = !!live && (live.password > 0 || (!deniedKey && live.usn.length > 0));
+  const ready = !!live && live.usn.length >= 3 && live.password > 0;
   const [typed, setTyped] = useState(false);
   useEffect(() => setTyped(false), [deniedKey]);
   return (
@@ -69,6 +73,14 @@ export function AuthLayout({ portal = 'student', title, subtitle, children, foot
             <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" /><span className="h-2.5 w-2.5 rounded-full bg-zinc-700" /><span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
             <span className="ml-3 text-xs text-zinc-500">Main.java</span>
           </div>
+          {showLive ? (<>
+            <LiveCode tokens={signInTokens(live!.usn, live!.password, live!.focus)} className="min-h-[13.5rem] overflow-hidden px-5 py-4 text-zinc-300" />
+            <div className="border-t border-zinc-800 px-5 py-3 text-xs">
+              <span className={cn('mr-2 inline-block h-1.5 w-1.5 rounded-full', ready ? 'bg-[#d1f94a]' : 'rec-dot bg-amber-400')} />
+              {ready ? <><span className="text-[#d1f94a]">Ready</span><span className="ml-3 text-zinc-500">press Enter to sign in</span></>
+                : <><span className="text-amber-300">Typing</span><span className="ml-3 text-zinc-500">{live!.usn.length < 3 ? 'waiting for your USN' : 'waiting for your password'}</span></>}
+            </div>
+          </>) : (<>
           <TypedCode key={deniedKey ?? 0} tokens={deniedKey ? DENIED : ACCEPTED} speed={deniedKey ? 9 : 14} delay={deniedKey ? 0 : 400} onDone={() => setTyped(true)}
             className="min-h-[13.5rem] overflow-hidden px-5 py-4 text-zinc-300" />
           <div key={`f${deniedKey ?? 0}`} className={cn('border-t border-zinc-800 px-5 py-3 text-xs transition-opacity duration-300', typed ? 'opacity-100' : 'opacity-0', deniedKey && 'denied-flash')}>
@@ -76,6 +88,7 @@ export function AuthLayout({ portal = 'student', title, subtitle, children, foot
               ? <><span className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-red-400" /><span className="text-red-400">Wrong Answer</span><span className="ml-3 text-zinc-500">0/1 test cases - check your USN and password</span></>
               : <><span className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" /><span className="text-emerald-400">Accepted</span><span className="ml-3 text-zinc-500">3/3 test cases - 84 ms</span></>}
           </div>
+          </>)}
         </div>
         <ul className="stagger relative mt-10 space-y-6">
           {POINTS[portal].map((p) => (

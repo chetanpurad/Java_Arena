@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Bug, Check, CornerDownLeft, Eye } from 'lucide-react';
+import { Bug, Check, CornerDownLeft, Eye, Hammer, Play, ListChecks } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function prefersReducedMotion() {
@@ -77,7 +77,7 @@ export function CountUp({ value }: { value: ReactNode }) {
 }
 
 // ---- Welcome curtain (after sign-in) ---------------------------------------------------
-let welcome: { name: string; key: number } | null = null;
+let welcome: { name: string; key: number; bye?: boolean } | null = null;
 const welcomeListeners = new Set<() => void>();
 const setWelcome = (next: typeof welcome) => { welcome = next; welcomeListeners.forEach((l) => l()); };
 
@@ -85,6 +85,12 @@ const setWelcome = (next: typeof welcome) => { welcome = next; welcomeListeners.
 export function playWelcome(name: string) {
   if (prefersReducedMotion()) return;
   setWelcome({ name, key: Date.now() });
+}
+
+/** The same curtain when signing out: "See you soon". */
+export function playGoodbye(name: string) {
+  if (prefersReducedMotion()) return;
+  setWelcome({ name, key: Date.now(), bye: true });
 }
 
 export function WelcomeCurtain() {
@@ -99,10 +105,10 @@ export function WelcomeCurtain() {
     <div key={w.key} className="welcome-curtain fixed inset-0 z-[150] grid place-items-center bg-[#14160f] px-6 text-[#f5f6ec]" role="status" aria-live="polite">
       <div className="w-full max-w-3xl">
         <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.18em] text-[#d1f94a]">
-          <span className="h-2 w-2 rounded-full bg-[#d1f94a]" />Signed in
+          <span className="h-2 w-2 rounded-full bg-[#d1f94a]" />{w.bye ? 'Signed out' : 'Signed in'}
         </div>
         <TypedCode className="mt-4 !font-sans text-4xl font-extrabold leading-tight tracking-[-0.03em] sm:text-6xl" speed={32} delay={260}
-          tokens={[['Welcome back,\n'], [`${w.name}.`, 'kw']]} />
+          tokens={[[w.bye ? 'See you soon,\n' : 'Welcome back,\n'], [`${w.name}.`, 'kw']]} />
         <div className="mt-8 h-1.5 w-full overflow-hidden rounded-full bg-white/10"><div className="welcome-bar h-full bg-[#d1f94a]" /></div>
       </div>
     </div>, document.body);
@@ -255,4 +261,65 @@ export function MonitorIntro({ onDone }: { onDone: () => void }) {
 /** A red flash round the edge of the screen when a violation is recorded. Render with a new `key` each time. */
 export function AlarmFlash() {
   return <div className="alarm-flash pointer-events-none fixed inset-0 z-[70]" aria-hidden />;
+}
+
+// ---- Typing into a field -----------------------------------------------------------------
+/**
+ * A row of small bars under a field: one pops up for every character typed.
+ * With `slots` the row shows how many characters are expected and turns green when full.
+ */
+export function TypingMeter({ count, slots, done, className }: { count: number; slots?: number; done?: boolean; className?: string }) {
+  const total = slots ?? Math.max(8, Math.min(count, 24));
+  const filled = Math.min(count, total);
+  return (
+    <span className={cn('mt-1.5 flex h-2 items-end gap-[3px]', className)} aria-hidden>
+      {Array.from({ length: total }, (_, i) => i < filled
+        ? <span key={`on${i}`} className={cn('meter-bar h-2 flex-1 rounded-[1px] border border-ink', done ? 'bg-success' : 'bg-accent')} style={{ maxWidth: 18 }} />
+        : <span key={`off${i}`} className="h-[3px] flex-1 rounded-[1px] bg-muted" style={{ maxWidth: 18 }} />)}
+      {done && <span className="pop ml-1 grid h-3.5 w-3.5 shrink-0 place-items-center self-center rounded-full bg-success text-white"><Check className="h-2.5 w-2.5" strokeWidth={4} /></span>}
+    </span>
+  );
+}
+
+/** The sign-in details written as a little Java program, updated as the user types. */
+export function signInTokens(usn: string, passwordLength: number, focus: 'usn' | 'password' | null): Tok[] {
+  const dots = '\u2022'.repeat(Math.min(passwordLength, 22));
+  return [
+    ['public class ', 'kw'], ['SignIn', 'type'], [' {\n'],
+    ['    public static void ', 'kw'], ['main', 'type'], ['(String[] args) {\n'],
+    ['        String', 'type'], [' usn = '], [`"${usn}`, 'str'], [focus === 'usn' ? '\u2588' : '', 'kw'], ['"', 'str'], [';\n'],
+    ['        String', 'type'], [' password = '], [`"${dots}`, 'str'], [focus === 'password' ? '\u2588' : '', 'kw'], ['"', 'str'], [';\n'],
+    ['        signIn', 'type'], ['(usn, password);\n'],
+    ['    }\n}'],
+  ];
+}
+
+/** Shows already-typed code at once (no typing effect): used while the user is the one typing. */
+export function LiveCode({ tokens, className }: { tokens: Tok[]; className?: string }) {
+  return (
+    <pre className={cn('whitespace-pre-wrap break-words font-mono', className)}><code className="[font-family:inherit]">
+      {tokens.map(([text, kind], i) => <span key={i} className={kind ? TOK_CLASS[kind] : undefined}>{text}</span>)}
+    </code></pre>
+  );
+}
+
+// ---- Run / Submit ------------------------------------------------------------------------
+const RUN_STEPS = [{ icon: Hammer, label: 'Compile' }, { icon: Play, label: 'Run' }, { icon: ListChecks, label: 'Check' }];
+
+/** Shown while code is compiling and running: the three stages light up in turn. */
+export function RunPipeline({ label }: { label: string }) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center" role="status">
+      <div className="flex items-center gap-2">
+        {RUN_STEPS.map((s, i) => (
+          <span key={s.label} className="run-step flex items-center gap-2">
+            {i > 0 && <span className="h-px w-6 bg-ink" />}
+            <span className="flex items-center gap-1.5 rounded-md border border-ink bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-fg"><s.icon className="h-3.5 w-3.5" />{s.label}</span>
+          </span>
+        ))}
+      </div>
+      <div className="h-1.5 w-56 max-w-full overflow-hidden rounded-full border border-ink bg-surface"><div className="run-track h-full w-1/3 bg-fg" /></div>
+      <p className="text-sm text-dim">{label}</p>
+    </div>
+  );
 }

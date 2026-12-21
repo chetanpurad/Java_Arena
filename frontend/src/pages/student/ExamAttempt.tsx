@@ -464,7 +464,7 @@ export default function ExamAttempt() {
               <button key={x.id} type="button" onClick={() => goTo(i)} aria-label={`Question ${i + 1}${done ? ', answered' : ', not answered'}${ans.marked_for_review ? ', marked for review' : ''}`}
                 aria-current={i === current ? 'true' : undefined}
                 className={cn('tabular relative grid h-9 place-items-center rounded-md border text-[0.8125rem] font-medium transition-colors',
-                  done ? 'border-success/40 bg-success-soft text-success' : 'border-strong bg-surface text-dim hover:bg-subtle',
+                  done ? 'pop border-success/40 bg-success-soft text-success' : 'border-strong bg-surface text-dim hover:bg-subtle',
                   i === current && 'border-ink ring-2 ring-fg ring-offset-1 ring-offset-surface')}>
                 {i + 1}
                 {ans.marked_for_review && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-surface bg-warning" />}
@@ -502,7 +502,7 @@ export default function ExamAttempt() {
         )}
         <span role="timer" aria-label="Time remaining"
           className={cn('tabular flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-sm font-semibold',
-            left < 60 ? 'border-danger/40 bg-danger-soft text-danger' : left < 300 ? 'border-warning/40 bg-warning-soft text-warning' : 'border-strong bg-subtle')}>
+            left < 60 ? 'heartbeat border-danger/40 bg-danger-soft text-danger' : left < 300 ? 'border-warning/40 bg-warning-soft text-warning' : 'border-strong bg-subtle')}>
           <Timer className="h-4 w-4" />{formatClock(left)}
         </span>
         <IconButton icon={LayoutGrid} label="Question navigator" className={wide ? '' : 'lg:hidden'} onClick={() => setNavOpen(true)} />
@@ -574,9 +574,9 @@ export default function ExamAttempt() {
                     return (
                       <button key={o.id} type="button" role={q.mcq!.allow_multiple ? 'checkbox' : 'radio'} aria-checked={selected} onClick={() => toggleOption(o.id)}
                         className={cn('flex w-full items-start gap-3 rounded-lg border px-4 py-3.5 text-left text-[0.9rem] transition-colors',
-                          selected ? 'border-ink bg-accent-soft ring-1 ring-ink' : 'border-strong bg-surface hover:bg-subtle')}>
+                          selected ? 'select-pop border-ink bg-accent-soft ring-1 ring-ink' : 'border-strong bg-surface hover:bg-subtle')}>
                         <span className={cn('mt-0.5 grid h-5 w-5 shrink-0 place-items-center border text-2xs font-semibold',
-                          q.mcq!.allow_multiple ? 'rounded' : 'rounded-full', selected ? 'border-ink bg-accent text-accent-fg' : 'border-strong text-faint')}>
+                          q.mcq!.allow_multiple ? 'rounded' : 'rounded-full', selected ? 'pop border-ink bg-accent text-accent-fg' : 'border-strong text-faint')}>
                           {String.fromCharCode(65 + i)}
                         </span>
                         <span className="whitespace-pre-wrap">{o.text}</span>

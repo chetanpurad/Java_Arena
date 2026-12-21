@@ -6,7 +6,8 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Cpu, EyeOff, Lock, Terminal, XCircle } from 'lucide-react';
 import { cn, formatMemory, verdictTone } from '@/lib/utils';
-import { Badge, Spinner } from './ui';
+import { Badge } from './ui';
+import { RunPipeline } from './motion';
 
 export interface CaseResult {
   index: number; verdict: string; is_hidden: boolean; time_ms: number; memory_kb: number;
@@ -61,7 +62,7 @@ export default function ResultPanel({ result, running, runningLabel = 'Running y
   }, [result]);
 
   if (running) {
-    return <div className="flex h-full items-center justify-center gap-3 text-sm text-dim"><Spinner />{runningLabel}</div>;
+    return <RunPipeline label={runningLabel} />;
   }
   if (!result) {
     return (
@@ -75,7 +76,7 @@ export default function ResultPanel({ result, running, runningLabel = 'Running y
   const compileFailed = result.status === 'Compilation Error';
   const header = (
     <div className="flex flex-wrap items-center gap-3">
-      <span className={cn('text-base font-semibold', {
+      <span className={cn('inline-block text-base font-bold', result.status === 'Accepted' || result.status === 'Finished' ? 'pop' : 'shake', {
         'text-success': result.status === 'Accepted', 'text-danger': verdictTone(result.status) === 'danger',
         'text-warning': verdictTone(result.status) === 'warning',
       })}>{result.status === 'Finished' ? 'Program finished' : result.status}</span>
@@ -109,14 +110,14 @@ export default function ResultPanel({ result, running, runningLabel = 'Running y
   return (
     <div className="space-y-3 p-4">
       {header}
-      <div className="flex flex-wrap gap-1.5">
+      <div className="stagger flex flex-wrap gap-1.5">
         {result.cases.map((c, i) => {
           const ok = c.verdict === 'Accepted';
           return (
             <button key={c.index} type="button" onClick={() => setActive(i)} title={c.verdict}
               className={cn('flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
                 i === active ? 'border-strong bg-subtle text-fg' : 'border-transparent text-dim hover:bg-subtle')}>
-              {ok ? <CheckCircle2 className="h-3.5 w-3.5 text-success" /> : <XCircle className="h-3.5 w-3.5 text-danger" />}
+              {ok ? <CheckCircle2 className="pop h-3.5 w-3.5 text-success" style={{ animationDelay: `${200 + i * 70}ms` }} /> : <XCircle className="pop h-3.5 w-3.5 text-danger" style={{ animationDelay: `${200 + i * 70}ms` }} />}
               {c.is_hidden ? <><Lock className="h-3 w-3" />Hidden {c.index}</> : `Case ${c.index}`}
             </button>
           );

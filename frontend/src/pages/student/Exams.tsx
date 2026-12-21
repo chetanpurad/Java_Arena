@@ -99,7 +99,7 @@ export default function Exams() {
   };
 
   if (query.isLoading) {
-    return <Page><Skeleton className="mb-6 h-8 w-56" /><div className="grid gap-4 lg:grid-cols-2"><Skeleton className="h-40 rounded-xl" /><Skeleton className="h-40 rounded-xl" /></div></Page>;
+    return <Page><Skeleton className="mb-6 h-8 w-56" /><div className="stagger grid gap-4 lg:grid-cols-2"><Skeleton className="h-40 rounded-xl" /><Skeleton className="h-40 rounded-xl" /></div></Page>;
   }
   if (query.isError || !query.data) return <Page><ErrorState error={query.error} onRetry={() => query.refetch()} /></Page>;
 
@@ -119,7 +119,7 @@ export default function Exams() {
           <Section title="Available now" count={available.length}>
             {available.length === 0
               ? <Card><EmptyState icon={ClipboardCheck} title="Nothing to take right now" description="There are no open examinations at the moment." className="py-10" /></Card>
-              : <div className="grid gap-4 lg:grid-cols-2">
+              : <div className="stagger grid gap-4 lg:grid-cols-2">
                 {available.map((e) => (
                   <Card key={e.id} className="p-5">
                     <div className="flex items-start justify-between gap-3">
@@ -131,7 +131,7 @@ export default function Exams() {
                     </div>
                     <Meta exam={e} />
                     <div className="mt-4 flex items-center gap-3">
-                      <Button variant={e.in_progress_attempt ? 'accent' : 'primary'} icon={Play} onClick={() => open(e)}>
+                      <Button variant={e.in_progress_attempt ? 'accent' : 'primary'} icon={Play} className="ink-pulse" onClick={() => open(e)}>
                         {e.in_progress_attempt ? 'Resume examination' : 'Start examination'}
                       </Button>
                       {e.in_progress_attempt && <span className="text-xs text-warning">Attempt in progress - the timer is running</span>}
@@ -145,7 +145,7 @@ export default function Exams() {
           <Section title="Upcoming" count={upcoming.length}>
             {upcoming.length === 0
               ? <Card><EmptyState icon={CalendarClock} title="No upcoming examinations" className="py-10" /></Card>
-              : <div className="grid gap-4 lg:grid-cols-2">
+              : <div className="stagger grid gap-4 lg:grid-cols-2">
                 {upcoming.map((e) => (
                   <Card key={e.id} className="p-5">
                     <div className="flex items-start justify-between gap-3">
@@ -164,7 +164,7 @@ export default function Exams() {
           <Section title="Completed" count={completed.length}>
             {completed.length === 0
               ? <Card><EmptyState icon={ListChecks} title="No completed examinations" description="Examinations you finish, and ones that have closed, are listed here with your results." className="py-10" /></Card>
-              : <div className="grid gap-4 lg:grid-cols-2">
+              : <div className="stagger grid gap-4 lg:grid-cols-2">
                 {completed.map((e) => (
                   <Card key={e.id} className="p-5">
                     <div className="flex items-start justify-between gap-3">
