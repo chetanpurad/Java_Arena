@@ -1,54 +1,95 @@
 /**
- * JavaArena animations: typed code, the welcome curtain after sign-in, the challenge intro,
- * the falling password dots and the examination monitoring screens.
+ * JavaArena animations. The style is 3D and interactive: cards lean toward the mouse, buttons are
+ * pulled toward it, and the big moments (sign-in, opening a challenge, starting an examination,
+ * running code) each have their own 3D scene.
  * Everything here is decoration: with "reduce motion" switched on, the animations are skipped.
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type HTMLAttributes, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Bug, Check, CornerDownLeft, Eye, Hammer, Play, ListChecks } from 'lucide-react';
+import { Bug, Check, Clipboard, CornerDownLeft, Eye, Hammer, ListChecks, Maximize, Play, ShieldAlert, ShieldCheck, Sparkles, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function prefersReducedMotion() {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
+const finePointer = () => typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
 
-// ---- Typed code ------------------------------------------------------------------------
-/** One coloured piece of code: [text, kind]. */
-export type Tok = [string, ('kw' | 'type' | 'num' | 'str' | 'com' | 'bad')?];
-const TOK_CLASS = { kw: 'text-[#d1f94a]', type: 'text-sky-300', num: 'text-amber-300', str: 'text-emerald-300', com: 'text-zinc-500', bad: 'bug-squiggle' };
+// ---- Mouse-driven 3D -------------------------------------------------------------------
+/**
+ * Pointer handlers that make an element lean toward the mouse (add the class `tilt3d`).
+ *   <div className="tilt3d" {...tiltHandlers(10)} />
+ */
+export function tiltHandlers(max = 8) {
+  return {
+    onPointerMove(e: PointerEvent<HTMLElement>) {
+      if (e.pointerType !== 'mouse' || prefersReducedMotion()) return;
+      const el = e.currentTarget, box = el.getBoundingClientRect();
+      const x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
+      el.style.setProperty('--ry', `${((x - 0.5) * 2 * max).toFixed(2)}deg`);
+      el.style.setProperty('--rx', `${((0.5 - y) * 2 * max).toFixed(2)}deg`);
+      el.style.setProperty('--gx', `${(x * 100).toFixed(1)}%`);
+      el.style.setProperty('--gy', `${(y * 100).toFixed(1)}%`);
+      el.classList.add('tilting');
+    },
+    onPointerLeave(e: PointerEvent<HTMLElement>) {
+      const el = e.currentTarget;
+      el.style.setProperty('--rx', '0deg');
+      el.style.setProperty('--ry', '0deg');
+      el.classList.remove('tilting');
+    },
+  };
+}
 
-/** Types the given code out character by character, keeping its colours. */
-export function TypedCode({ tokens, speed = 16, delay = 0, onDone, className, caret = true }: {
-  tokens: Tok[]; speed?: number; delay?: number; onDone?: () => void; className?: string; caret?: boolean;
-}) {
-  const total = useMemo(() => tokens.reduce((n, t) => n + t[0].length, 0), [tokens]);
-  const [count, setCount] = useState(() => (prefersReducedMotion() ? total : 0));
-  const done = useRef(onDone);
-  done.current = onDone;
+/** A block that leans toward the mouse, with a soft light following it. */
+export function Tilt({ max = 8, className, children, ...rest }: HTMLAttributes<HTMLDivElement> & { max?: number }) {
+  const handlers = useMemo(() => tiltHandlers(max), [max]);
+  return <div className={cn('tilt3d', className)} {...handlers} {...rest}>{children}</div>;
+}
+
+/** Pointer handlers that pull a button a few pixels toward the mouse (the button has the class `btn`). */
+export const magnetHandlers = {
+  onPointerMove(e: PointerEvent<HTMLElement>) {
+    if (e.pointerType !== 'mouse' || prefersReducedMotion()) return;
+    const el = e.currentTarget, box = el.getBoundingClientRect();
+    const clamp = (v: number) => Math.max(-7, Math.min(7, v));
+    el.style.setProperty('--tx', `${clamp((e.clientX - box.left - box.width / 2) * 0.22).toFixed(1)}px`);
+    el.style.setProperty('--ty', `${clamp((e.clientY - box.top - box.height / 2) * 0.3).toFixed(1)}px`);
+  },
+  onPointerLeave(e: PointerEvent<HTMLElement>) {
+    e.currentTarget.style.setProperty('--tx', '0px');
+    e.currentTarget.style.setProperty('--ty', '0px');
+  },
+};
+
+/** Tells the page background where the mouse is, so the colour clouds lean toward it. Mounted once. */
+export function PointerField() {
   useEffect(() => {
-    if (prefersReducedMotion()) { setCount(total); done.current?.(); return; }
-    setCount(0);
-    let n = 0, timer: ReturnType<typeof setInterval> | undefined;
-    const wait = setTimeout(() => {
-      timer = setInterval(() => {
-        n = Math.min(total, n + 1);
-        setCount(n);
-        if (n >= total) { clearInterval(timer); done.current?.(); }
-      }, speed);
-    }, delay);
-    return () => { clearTimeout(wait); if (timer) clearInterval(timer); };
-  }, [tokens, total, speed, delay]);
+    if (prefersReducedMotion() || !finePointer()) return;
+    let frame = 0, x = 0, y = 0;
+    const onMove = (e: MouseEvent) => {
+      x = (e.clientX / window.innerWidth) * 2 - 1;
+      y = (e.clientY / window.innerHeight) * 2 - 1;
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        document.documentElement.style.setProperty('--px', x.toFixed(3));
+        document.documentElement.style.setProperty('--py', y.toFixed(3));
+      });
+    };
+    window.addEventListener('mousemove', onMove, { passive: true });
+    return () => { window.removeEventListener('mousemove', onMove); cancelAnimationFrame(frame); };
+  }, []);
+  return null;
+}
 
-  let left = count;
+// ---- Code shown as coloured text -------------------------------------------------------
+/** One coloured piece of code: [text, kind]. */
+export type Tok = [string, ('kw' | 'type' | 'num' | 'str' | 'com')?];
+const TOK_CLASS = { kw: 'text-violet-300', type: 'text-sky-300', num: 'text-amber-300', str: 'text-emerald-300', com: 'text-indigo-300/60' };
+
+export function LiveCode({ tokens, className }: { tokens: Tok[]; className?: string }) {
   return (
     <pre className={cn('whitespace-pre-wrap break-words font-mono', className)}><code className="[font-family:inherit]">
-      {tokens.map(([text, kind], i) => {
-        if (left <= 0) return null;
-        const shown = text.slice(0, left);
-        left -= text.length;
-        return <span key={i} className={kind ? TOK_CLASS[kind] : undefined}>{shown}</span>;
-      })}
-      {caret && <span className="type-caret" aria-hidden />}
+      {tokens.map(([text, kind], i) => <span key={i} className={kind ? TOK_CLASS[kind] : undefined}>{text}</span>)}
     </code></pre>
   );
 }
@@ -76,66 +117,100 @@ export function CountUp({ value }: { value: ReactNode }) {
   return <>{shown.toFixed(decimals)}{match[2]}</>;
 }
 
-// ---- Welcome curtain (after sign-in) ---------------------------------------------------
+// ---- After sign-in (and sign-out): two doors swing open --------------------------------
 let welcome: { name: string; key: number; bye?: boolean } | null = null;
 const welcomeListeners = new Set<() => void>();
 const setWelcome = (next: typeof welcome) => { welcome = next; welcomeListeners.forEach((l) => l()); };
 
-/** Covers the screen with a dark curtain that greets the user, then lifts to show their home page. */
+/** Closes two coloured doors over the screen, greets the user, then swings them open onto the home page. */
 export function playWelcome(name: string) {
   if (prefersReducedMotion()) return;
   setWelcome({ name, key: Date.now() });
 }
-
-/** The same curtain when signing out: "See you soon". */
 export function playGoodbye(name: string) {
   if (prefersReducedMotion()) return;
   setWelcome({ name, key: Date.now(), bye: true });
 }
 
-export function WelcomeCurtain() {
+export function WelcomeDoors() {
   const w = useSyncExternalStore((l) => { welcomeListeners.add(l); return () => welcomeListeners.delete(l); }, () => welcome);
   useEffect(() => {
     if (!w) return;
-    const t = setTimeout(() => setWelcome(null), 2300);
+    const t = setTimeout(() => setWelcome(null), 2200);
     return () => clearTimeout(t);
   }, [w]);
   if (!w) return null;
   return createPortal(
-    <div key={w.key} className="welcome-curtain fixed inset-0 z-[150] grid place-items-center bg-[#14160f] px-6 text-[#f5f6ec]" role="status" aria-live="polite">
-      <div className="w-full max-w-3xl">
-        <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.18em] text-[#d1f94a]">
-          <span className="h-2 w-2 rounded-full bg-[#d1f94a]" />{w.bye ? 'Signed out' : 'Signed in'}
+    <div key={w.key} className="doors pointer-events-none fixed inset-0 z-[150] overflow-hidden" role="status" aria-live="polite">
+      <div className="door-l absolute inset-y-0 left-0 w-[50.2%]" style={{ background: 'linear-gradient(135deg, #7c5cfc, #a855f7 60%, #ec4899)' }} />
+      <div className="door-r absolute inset-y-0 right-0 w-[50.2%]" style={{ background: 'linear-gradient(225deg, #38bdf8, #7c5cfc 55%, #ec4899)' }} />
+      <div className="door-greet absolute inset-0 grid place-items-center px-6 text-center text-white">
+        <div>
+          <span className="mx-auto grid h-16 w-16 place-items-center rounded-3xl bg-white/20 backdrop-blur"><Sparkles className="h-8 w-8" /></span>
+          <div className="mt-5 text-sm font-semibold uppercase tracking-[0.2em] text-white/80">{w.bye ? 'Signed out' : 'Signed in'}</div>
+          <div className="mt-2 text-4xl font-extrabold tracking-[-0.03em] sm:text-6xl">{w.bye ? 'See you soon,' : 'Welcome back,'}<br />{w.name}!</div>
         </div>
-        <TypedCode className="mt-4 !font-sans text-4xl font-extrabold leading-tight tracking-[-0.03em] sm:text-6xl" speed={32} delay={260}
-          tokens={[[w.bye ? 'See you soon,\n' : 'Welcome back,\n'], [`${w.name}.`, 'kw']]} />
-        <div className="mt-8 h-1.5 w-full overflow-hidden rounded-full bg-white/10"><div className="welcome-bar h-full bg-[#d1f94a]" /></div>
       </div>
     </div>, document.body);
 }
 
-// ---- Wrong password: the typed dots fall off the field ---------------------------------
-/** Render with a new `key` each time the password is refused. Sits inside a `relative` wrapper around the field. */
-export function FallingDots({ count }: { count: number }) {
-  const dots = useMemo(() => Array.from({ length: Math.max(4, Math.min(count, 18)) }, (_, i) => ({
-    left: 13 + i * 9.5, dx: (Math.random() - 0.5) * 70, rot: (Math.random() - 0.5) * 540, delay: i * 28, drop: 110 + Math.random() * 60,
-  })), [count]);
-  if (prefersReducedMotion()) return null;
+// ---- Sign-in: a 3D identity card that fills in as you type -----------------------------
+/**
+ * The card leans toward the mouse. Each character typed flips onto it; password characters land
+ * as dots. When a sign-in is refused (`deniedKey` changes) the card shakes its head and turns red.
+ */
+export function IdCard({ portal, id, name, secret, focus, deniedKey }: {
+  portal: 'student' | 'faculty'; id: string; name?: string; secret: number; focus?: 'id' | 'secret' | null; deniedKey?: number;
+}) {
+  const denied = !!deniedKey && secret === 0;
+  const ready = id.trim().length >= 3 && secret > 0;
+  const initials = (name?.trim() ? name.trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('') : id.trim().slice(-2)).toUpperCase();
+  const status = denied ? 'Not recognised. Check your details.' : ready ? 'Ready. Press Enter to sign in.' : id || secret ? 'Filling in your card...' : 'Type your details to fill in this card.';
   return (
-    <span className="pointer-events-none absolute inset-0 z-10" aria-hidden>
-      {dots.map((d, i) => (
-        <span key={i} className="falling-dot absolute top-1/2 h-[7px] w-[7px] rounded-full bg-danger"
-          style={{ left: d.left, animationDelay: `${d.delay}ms`, '--dx': `${d.dx}px`, '--rot': `${d.rot}deg`, '--drop': `${d.drop}px` } as React.CSSProperties} />
-      ))}
-    </span>
+    <div key={deniedKey ?? 0} className={cn('w-full max-w-md', deniedKey && 'deny-3d')}>
+      <Tilt max={13} className="overflow-hidden rounded-[28px] border border-white/40 bg-white/95 text-[#1e1b3a] shadow-[0_40px_80px_-30px_rgba(30,10,90,0.6)]">
+        <div className={cn('relative flex items-center justify-between px-6 py-4 text-white transition-colors duration-500', denied ? 'bg-rose-500' : 'grad-3')}>
+          <div>
+            <div className="text-lg font-extrabold tracking-tight">JavaArena</div>
+            <div className="text-2xs font-semibold uppercase tracking-[0.2em] text-white/80">{portal === 'faculty' ? 'Faculty pass' : 'Student pass'}</div>
+          </div>
+          <span className="hologram lift-2 h-11 w-11 rounded-full border-2 border-white/70 shadow-lg" />
+        </div>
+        <div className="flex items-center gap-5 px-6 py-6">
+          <span className={cn('lift-2 grid h-20 w-20 shrink-0 place-items-center rounded-3xl text-2xl font-extrabold text-white shadow-lg transition-colors duration-500', denied ? 'bg-rose-500' : 'grad')}>
+            {initials ? <span key={initials} className="pop">{initials}</span> : <UserRound className="h-9 w-9" />}
+          </span>
+          <div className="lift-1 min-w-0 flex-1 space-y-3">
+            <div>
+              <div className="text-2xs font-semibold uppercase tracking-[0.16em] text-[#8e8aaa]">{portal === 'faculty' ? 'Email' : 'USN'}</div>
+              <div className="flex min-h-[1.75rem] items-center break-all font-mono text-lg font-semibold">
+                {id ? [...id].map((ch, i) => <span key={`${i}${ch}`} className="char-3d">{ch}</span>) : <span className="text-[#c4c0dc]">{portal === 'faculty' ? 'you@college.edu' : '01FE25BCA000'}</span>}
+                {focus === 'id' && <span className="type-caret text-violet-500" />}
+              </div>
+            </div>
+            <div>
+              <div className="text-2xs font-semibold uppercase tracking-[0.16em] text-[#8e8aaa]">Password</div>
+              <div className="flex min-h-[1.25rem] flex-wrap items-center gap-1.5">
+                {secret ? Array.from({ length: Math.min(secret, 20) }, (_, i) => <span key={i} className="dot-3d grad h-2.5 w-2.5 rounded-full" />) : <span className="h-0.5 w-24 rounded bg-[#dcd8f0]" />}
+                {focus === 'secret' && <span className="type-caret text-violet-500" />}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className={cn('flex items-center gap-2 border-t px-6 py-3 text-xs font-semibold transition-colors duration-300', denied ? 'border-rose-200 bg-rose-50 text-rose-600' : ready ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-[#ebe8f8] bg-[#f6f4ff] text-[#5c587d]')}>
+          {denied ? <ShieldAlert className="h-4 w-4" /> : ready ? <Check key="ok" className="pop h-4 w-4" strokeWidth={3} /> : <span className="rec-dot h-2 w-2 rounded-full bg-violet-500" />}
+          {status}
+        </div>
+      </Tilt>
+    </div>
   );
 }
 
-// ---- Challenge intro: the challenge is typed out, then the editor opens ----------------
+// ---- Opening a challenge: a card flies in, then you dive through it --------------------
 export function ChallengeIntro({ number, title, meta, hunt, bugs, onDone }: {
-  number: number; title: string; meta: string; hunt?: boolean; bugs?: number; onDone: () => void;
+  number: number; title: string; meta: string[]; hunt?: boolean; bugs?: number; onDone: () => void;
 }) {
-  const [typed, setTyped] = useState(false);
+  const WAIT = 2400;
   const [leaving, setLeaving] = useState(false);
   const finish = useRef(onDone);
   finish.current = onDone;
@@ -143,22 +218,9 @@ export function ChallengeIntro({ number, title, meta, hunt, bugs, onDone }: {
   leave.current = () => {
     if (leaving) return;
     setLeaving(true);
-    setTimeout(() => finish.current(), prefersReducedMotion() ? 0 : 420);
+    setTimeout(() => finish.current(), prefersReducedMotion() ? 0 : 440);
   };
-
-  const tokens = useMemo<Tok[]>(() => [
-    [`// ${hunt ? 'Bug hunt' : 'Challenge'} #${number}\n`, 'com'],
-    [`// ${title}\n`, 'com'],
-    [`// ${meta}\n\n`, 'com'],
-    ['public class ', 'kw'], ['Main', 'type'], [' {\n'],
-    ['    public static void ', 'kw'], ['main', 'type'], ['(String[] args) {\n'],
-    hunt
-      ? ['        ' + (bugs ? `${bugs} bug${bugs === 1 ? ' is' : 's are'} hiding here` : 'something is broken here') + '\n', 'bad']
-      : ['        // your code goes here\n', 'com'],
-    ['    }\n}'],
-  ], [number, title, meta, hunt, bugs]);
-
-  // Enter, Space or Escape starts straight away; otherwise it opens by itself once typed.
+  // Enter, Space or Escape starts straight away; otherwise it starts by itself.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Escape') return;
@@ -166,62 +228,96 @@ export function ChallengeIntro({ number, title, meta, hunt, bugs, onDone }: {
       leave.current();
     };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    const t = setTimeout(() => leave.current(), prefersReducedMotion() ? 900 : WAIT + 760);
+    return () => { window.removeEventListener('keydown', onKey, true); clearTimeout(t); };
   }, []);
-  useEffect(() => {
-    if (!typed) return;
-    const t = setTimeout(() => leave.current(), 1100);
-    return () => clearTimeout(t);
-  }, [typed]);
-
+  const ring = 2 * Math.PI * 9;
   return (
-    <div className={cn('challenge-intro absolute inset-0 z-30 flex flex-col bg-[#0c0d0a] text-zinc-200', leaving && 'challenge-intro-out')}
+    <div className={cn('intro-veil glass absolute inset-0 z-30 grid cursor-pointer place-items-center overflow-hidden px-6', leaving && 'leaving')}
       onClick={() => leave.current()} role="status" aria-label={`Opening ${title}`}>
-      <div className="flex shrink-0 items-center gap-2 border-b border-zinc-800 px-5 py-3 font-mono text-xs text-zinc-400">
-        <span className="h-2 w-2 rounded-full bg-[#d1f94a]" />Main.java
-        {hunt && <span className="ml-3 flex items-center gap-1.5 text-amber-300"><Bug className="bug-wiggle h-3.5 w-3.5" />bug hunt</span>}
-      </div>
-      <div className="grid min-h-0 flex-1 place-items-center overflow-hidden px-6">
-        <div className="w-full max-w-2xl">
-          <TypedCode tokens={tokens} speed={11} delay={180} onDone={() => setTyped(true)} className="text-[0.95rem] leading-7 sm:text-lg sm:leading-8" />
-          <div className={cn('mt-8 flex items-center gap-3 transition-opacity duration-300', typed ? 'opacity-100' : 'opacity-0')}>
-            <span className="start-pulse inline-flex items-center gap-2 rounded-md border border-[#d1f94a] bg-[#d1f94a] px-4 py-2 text-sm font-bold text-[#15170d]">
-              {hunt ? 'Start hunting' : 'Start coding'}<CornerDownLeft className="h-4 w-4" />
+      <span className="float-slow pointer-events-none absolute left-[12%] top-[18%] h-24 w-24 rounded-[32px] grad opacity-70 blur-[1px]" aria-hidden />
+      <span className="float pointer-events-none absolute bottom-[16%] right-[14%] h-16 w-16 rounded-full grad-3 opacity-70" aria-hidden />
+      <span className="float-slow pointer-events-none absolute right-[24%] top-[14%] h-10 w-10 rounded-2xl bg-amber-300/80" aria-hidden />
+      <div className="dive w-full max-w-lg">
+        <div className="card-fly">
+          <Tilt max={12} className="rounded-[28px] border border-ink bg-surface p-8 shadow-pop">
+            <span className={cn('lift-2 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold text-white', hunt ? 'bg-amber-500' : 'grad')}>
+              {hunt ? <Bug className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}{hunt ? 'Bug hunt' : 'Challenge'} #{number}
             </span>
-            <span className="font-mono text-xs text-zinc-500">press Enter</span>
-          </div>
+            <h2 className="lift-3 mt-4 text-3xl font-extrabold leading-tight tracking-[-0.03em]">{title}</h2>
+            <div className="lift-1 mt-4 flex flex-wrap gap-2">
+              {meta.map((m) => <span key={m} className="rounded-full bg-subtle px-3 py-1 text-xs font-semibold text-dim">{m}</span>)}
+              {hunt && !!bugs && <span className="rounded-full bg-warning-soft px-3 py-1 text-xs font-semibold text-warning">{bugs} {bugs === 1 ? 'bug' : 'bugs'} hiding</span>}
+            </div>
+            <div className="lift-2 mt-7 flex items-center gap-3">
+              <span className="btn-grad glow-pulse inline-flex h-11 items-center gap-2 rounded-full px-5 text-[0.9375rem] font-bold text-white">
+                {hunt ? 'Start hunting' : 'Start coding'}<CornerDownLeft className="h-4 w-4" />
+              </span>
+              <svg width="26" height="26" viewBox="0 0 26 26" className="-rotate-90" aria-hidden>
+                <circle cx="13" cy="13" r="9" fill="none" strokeWidth="3" className="stroke-muted" />
+                <circle cx="13" cy="13" r="9" fill="none" strokeWidth="3" strokeLinecap="round" className="ring-fill stroke-accent"
+                  strokeDasharray={ring} style={{ '--len': ring, '--dur': `${WAIT}ms`, animationDelay: '760ms' } as CSSProperties} />
+              </svg>
+              <span className="text-xs text-faint">or press Enter</span>
+            </div>
+          </Tilt>
         </div>
       </div>
     </div>
   );
 }
 
-// ---- Examination monitoring ------------------------------------------------------------
-/** A radar that sweeps round an eye: "this examination is being watched". */
-export function WatchRadar({ size = 56, className }: { size?: number; className?: string }) {
+// ---- Run / Submit: a turning cube ------------------------------------------------------
+const FACES = [
+  { icon: Hammer, label: 'Compile', bg: 'linear-gradient(135deg, #7c5cfc, #a855f7)' },
+  { icon: Play, label: 'Run', bg: 'linear-gradient(135deg, #ec4899, #f97316)' },
+  { icon: ListChecks, label: 'Check', bg: 'linear-gradient(135deg, #0ea5e9, #22c55e)' },
+  { icon: Sparkles, label: 'Java', bg: 'linear-gradient(135deg, #f59e0b, #ec4899)' },
+];
+
+/** Shown while code is compiling and running: a cube turns from Compile to Run to Check. */
+export function RunPipeline({ label }: { label: string }) {
   return (
-    <span className={cn('watch-radar relative grid shrink-0 place-items-center rounded-full', className)} style={{ width: size, height: size }} aria-hidden>
-      <span className="watch-sweep absolute inset-0 rounded-full" />
-      <span className="watch-ring absolute inset-0 rounded-full" />
-      <Eye className="watch-eye relative" style={{ width: size * 0.42, height: size * 0.42 }} />
+    <div className="flex h-full flex-col items-center justify-center gap-5 px-6 py-6 text-center" role="status">
+      <div className="cube-stage">
+        <div className="cube">
+          {FACES.map((f) => <span key={f.label} style={{ background: f.bg }}><span className="flex flex-col items-center gap-1"><f.icon className="h-5 w-5" />{f.label}</span></span>)}
+        </div>
+        <div className="cube-shadow mx-auto mt-3 h-2 w-14 rounded-full bg-accent/40 blur-[3px]" />
+      </div>
+      <p className="text-sm font-medium text-dim">{label}</p>
+    </div>
+  );
+}
+
+// ---- Examination: proctoring -----------------------------------------------------------
+/** A shield that turns like a coin, with two rings orbiting it. */
+export function ShieldSpin({ size = 56, className }: { size?: number; className?: string }) {
+  return (
+    <span className={cn('relative grid shrink-0 place-items-center', className)} style={{ width: size, height: size, perspective: 600 }} aria-hidden>
+      <span className="orbit absolute inset-[-14%] rounded-full border-2 border-accent/50" />
+      <span className="orbit-2 absolute inset-[-30%] rounded-full border border-accent/30" />
+      <span className="coin-spin grad grid place-items-center rounded-[30%] text-white shadow-lg" style={{ width: size * 0.82, height: size * 0.82 }}>
+        <ShieldCheck style={{ width: size * 0.46, height: size * 0.46 }} />
+      </span>
     </span>
   );
 }
 
-/** Small header chip shown for the whole examination: a blinking red dot, like a recording light. */
+/** Small header pill shown for the whole examination. */
 export function MonitorChip({ className }: { className?: string }) {
   return (
-    <span className={cn('hidden items-center gap-1.5 rounded-md border border-ink px-2 py-1 text-xs font-semibold sm:flex', className)} title="This examination is monitored. Leaving the screen is recorded.">
-      <span className="rec-dot h-2 w-2 rounded-full bg-danger" /><Eye className="watch-eye h-3.5 w-3.5" />Monitored
+    <span className={cn('hidden items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent-text sm:flex', className)} title="This examination is proctored. Leaving the screen is recorded.">
+      <span className="rec-dot h-2 w-2 rounded-full bg-danger" /><ShieldCheck className="h-3.5 w-3.5" />Proctored
     </span>
   );
 }
 
 const WATCHING = [
-  'Full screen is locked',
-  'Switching tabs or windows is recorded',
-  'Copy, paste and right-click are blocked',
-  'Everything is reported to your faculty',
+  { icon: Maximize, text: 'Full screen is locked' },
+  { icon: Eye, text: 'Switching tabs or windows is recorded' },
+  { icon: Clipboard, text: 'Copy, paste and right-click are blocked' },
+  { icon: ShieldAlert, text: 'Everything is reported to your faculty' },
 ];
 
 /** Plays once when the examination questions first appear. */
@@ -233,93 +329,36 @@ export function MonitorIntro({ onDone }: { onDone: () => void }) {
     return () => clearTimeout(t);
   }, []);
   return (
-    <div className="monitor-intro fixed inset-0 z-[60] grid place-items-center overflow-hidden bg-[#14160f] px-6 text-[#f5f6ec]" role="alert" onClick={() => done.current()}>
-      <span className="monitor-scanline pointer-events-none absolute inset-x-0 top-0 h-24" aria-hidden />
-      <div className="relative w-full max-w-md">
-        <div className="flex items-center gap-6">
-          <WatchRadar size={72} className="text-[#d1f94a]" />
-          <div>
-            <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.18em] text-red-400"><span className="rec-dot h-2 w-2 rounded-full bg-red-500" />Live</div>
-            <h2 className="mt-1 text-3xl font-extrabold tracking-[-0.03em]">Monitoring is on</h2>
-          </div>
-        </div>
-        <p className="mt-4 text-[0.9375rem] text-zinc-400">This examination is being watched from now until you submit.</p>
-        <ul className="mt-6 space-y-3">
-          {WATCHING.map((line, i) => (
-            <li key={line} className="monitor-line flex items-center gap-3 text-[0.9375rem] font-medium" style={{ animationDelay: `${450 + i * 420}ms` }}>
-              <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-[#d1f94a] text-[#15170d]"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>{line}
+    <div className="monitor-intro glass fixed inset-0 z-[60] grid place-items-center overflow-hidden px-6" role="alert" onClick={() => done.current()}>
+      <div className="w-full max-w-xl text-center">
+        <ShieldSpin size={92} className="mx-auto" />
+        <div className="mt-8 inline-flex items-center gap-2 rounded-full bg-danger-soft px-3 py-1 text-xs font-bold uppercase tracking-[0.14em] text-danger"><span className="rec-dot h-2 w-2 rounded-full bg-danger" />Live</div>
+        <h2 className="title-in mt-3 text-4xl font-extrabold tracking-[-0.03em]">Proctoring is <span className="marker">active</span></h2>
+        <p className="mt-2 text-[0.9375rem] text-dim">This examination is watched from now until you submit.</p>
+        <ul className="mt-7 grid gap-3 text-left sm:grid-cols-2">
+          {WATCHING.map((w, i) => (
+            <li key={w.text} className="tile-flip flex items-center gap-3 rounded-2xl border border-ink bg-surface px-4 py-3 text-sm font-semibold shadow-card" style={{ animationDelay: `${400 + i * 380}ms` }}>
+              <span className="grad grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white"><w.icon className="h-4 w-4" /></span>{w.text}
             </li>
           ))}
         </ul>
-        <div className="mt-8 h-1.5 w-full overflow-hidden rounded-full bg-white/10"><div className="monitor-bar h-full bg-[#d1f94a]" /></div>
-        <p className="mt-3 font-mono text-xs text-zinc-500">Your questions open in a moment. Stay on this screen.</p>
+        <div className="mx-auto mt-8 h-2 w-full max-w-sm overflow-hidden rounded-full bg-muted"><div className="monitor-bar grad h-full rounded-full" /></div>
+        <p className="mt-3 text-xs text-faint">Your questions open in a moment. Stay on this screen.</p>
       </div>
     </div>
   );
 }
 
-/** A red flash round the edge of the screen when a violation is recorded. Render with a new `key` each time. */
+/** Drops from the top of the screen when a violation is recorded. Render with a new `key` each time. */
 export function AlarmFlash() {
-  return <div className="alarm-flash pointer-events-none fixed inset-0 z-[70]" aria-hidden />;
-}
-
-// ---- Typing into a field -----------------------------------------------------------------
-/**
- * A row of small bars under a field: one pops up for every character typed.
- * With `slots` the row shows how many characters are expected and turns green when full.
- */
-export function TypingMeter({ count, slots, done, className }: { count: number; slots?: number; done?: boolean; className?: string }) {
-  const total = slots ?? Math.max(8, Math.min(count, 24));
-  const filled = Math.min(count, total);
   return (
-    <span className={cn('mt-1.5 flex h-2 items-end gap-[3px]', className)} aria-hidden>
-      {Array.from({ length: total }, (_, i) => i < filled
-        ? <span key={`on${i}`} className={cn('meter-bar h-2 flex-1 rounded-[1px] border border-ink', done ? 'bg-success' : 'bg-accent')} style={{ maxWidth: 18 }} />
-        : <span key={`off${i}`} className="h-[3px] flex-1 rounded-[1px] bg-muted" style={{ maxWidth: 18 }} />)}
-      {done && <span className="pop ml-1 grid h-3.5 w-3.5 shrink-0 place-items-center self-center rounded-full bg-success text-white"><Check className="h-2.5 w-2.5" strokeWidth={4} /></span>}
-    </span>
-  );
-}
-
-/** The sign-in details written as a little Java program, updated as the user types. */
-export function signInTokens(usn: string, passwordLength: number, focus: 'usn' | 'password' | null): Tok[] {
-  const dots = '\u2022'.repeat(Math.min(passwordLength, 22));
-  return [
-    ['public class ', 'kw'], ['SignIn', 'type'], [' {\n'],
-    ['    public static void ', 'kw'], ['main', 'type'], ['(String[] args) {\n'],
-    ['        String', 'type'], [' usn = '], [`"${usn}`, 'str'], [focus === 'usn' ? '\u2588' : '', 'kw'], ['"', 'str'], [';\n'],
-    ['        String', 'type'], [' password = '], [`"${dots}`, 'str'], [focus === 'password' ? '\u2588' : '', 'kw'], ['"', 'str'], [';\n'],
-    ['        signIn', 'type'], ['(usn, password);\n'],
-    ['    }\n}'],
-  ];
-}
-
-/** Shows already-typed code at once (no typing effect): used while the user is the one typing. */
-export function LiveCode({ tokens, className }: { tokens: Tok[]; className?: string }) {
-  return (
-    <pre className={cn('whitespace-pre-wrap break-words font-mono', className)}><code className="[font-family:inherit]">
-      {tokens.map(([text, kind], i) => <span key={i} className={kind ? TOK_CLASS[kind] : undefined}>{text}</span>)}
-    </code></pre>
-  );
-}
-
-// ---- Run / Submit ------------------------------------------------------------------------
-const RUN_STEPS = [{ icon: Hammer, label: 'Compile' }, { icon: Play, label: 'Run' }, { icon: ListChecks, label: 'Check' }];
-
-/** Shown while code is compiling and running: the three stages light up in turn. */
-export function RunPipeline({ label }: { label: string }) {
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center" role="status">
-      <div className="flex items-center gap-2">
-        {RUN_STEPS.map((s, i) => (
-          <span key={s.label} className="run-step flex items-center gap-2">
-            {i > 0 && <span className="h-px w-6 bg-ink" />}
-            <span className="flex items-center gap-1.5 rounded-md border border-ink bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-fg"><s.icon className="h-3.5 w-3.5" />{s.label}</span>
-          </span>
-        ))}
+    <div className="pointer-events-none fixed inset-0 z-[70]" aria-hidden>
+      <div className="vignette absolute inset-0" />
+      <div className="absolute inset-x-0 top-4 flex justify-center">
+        <div className="banner-drop flex items-center gap-2 rounded-full bg-danger px-5 py-2.5 text-sm font-bold text-white shadow-pop">
+          <ShieldAlert className="h-4 w-4" />Violation recorded
+        </div>
       </div>
-      <div className="h-1.5 w-56 max-w-full overflow-hidden rounded-full border border-ink bg-surface"><div className="run-track h-full w-1/3 bg-fg" /></div>
-      <p className="text-sm text-dim">{label}</p>
     </div>
   );
 }

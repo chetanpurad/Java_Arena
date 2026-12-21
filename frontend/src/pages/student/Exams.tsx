@@ -121,7 +121,7 @@ export default function Exams() {
               ? <Card><EmptyState icon={ClipboardCheck} title="Nothing to take right now" description="There are no open examinations at the moment." className="py-10" /></Card>
               : <div className="stagger grid gap-4 lg:grid-cols-2">
                 {available.map((e) => (
-                  <Card key={e.id} className="p-5">
+                  <Card tilt key={e.id} className="p-5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="truncate text-[0.95rem] font-semibold">{e.title}</h3>
@@ -131,7 +131,7 @@ export default function Exams() {
                     </div>
                     <Meta exam={e} />
                     <div className="mt-4 flex items-center gap-3">
-                      <Button variant={e.in_progress_attempt ? 'accent' : 'primary'} icon={Play} className="ink-pulse" onClick={() => open(e)}>
+                      <Button variant={e.in_progress_attempt ? 'accent' : 'primary'} icon={Play} className="glow-pulse" onClick={() => open(e)}>
                         {e.in_progress_attempt ? 'Resume examination' : 'Start examination'}
                       </Button>
                       {e.in_progress_attempt && <span className="text-xs text-warning">Attempt in progress - the timer is running</span>}
@@ -147,7 +147,7 @@ export default function Exams() {
               ? <Card><EmptyState icon={CalendarClock} title="No upcoming examinations" className="py-10" /></Card>
               : <div className="stagger grid gap-4 lg:grid-cols-2">
                 {upcoming.map((e) => (
-                  <Card key={e.id} className="p-5">
+                  <Card tilt key={e.id} className="p-5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="truncate text-[0.95rem] font-semibold">{e.title}</h3>
@@ -166,7 +166,7 @@ export default function Exams() {
               ? <Card><EmptyState icon={ListChecks} title="No completed examinations" description="Examinations you finish, and ones that have closed, are listed here with your results." className="py-10" /></Card>
               : <div className="stagger grid gap-4 lg:grid-cols-2">
                 {completed.map((e) => (
-                  <Card key={e.id} className="p-5">
+                  <Card tilt key={e.id} className="p-5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="truncate text-[0.95rem] font-semibold">{e.title}</h3>

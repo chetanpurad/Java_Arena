@@ -1,26 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, EyeOff, ShieldCheck, Terminal, GraduationCap, ClipboardCheck } from 'lucide-react';
 import { Logo, ThemeToggle } from '@/components/AppShell';
 import { Input } from '@/components/ui';
-import { LiveCode, signInTokens, TypedCode, type Tok } from '@/components/motion';
-import { cn } from '@/lib/utils';
-
-const ACCEPTED: Tok[] = [
-  ['public class ', 'kw'], ['Main', 'type'], [' {\n'],
-  ['    public static void ', 'kw'], ['main', 'type'], ['(String[] args) {\n'],
-  ['        for ', 'kw'], ['('], ['int', 'kw'], [' i = '], ['1', 'num'], ['; i <= '], ['3', 'num'], ['; i++) {\n'],
-  ['            System.out.println('], ['"Test case "', 'str'], [' + i + '], ['" passed"', 'str'], [');\n'],
-  ['        }\n    }\n}'],
-];
-// Typed out again when a sign-in is refused.
-const DENIED: Tok[] = [
-  ['public class ', 'kw'], ['SignIn', 'type'], [' {\n'],
-  ['    public static void ', 'kw'], ['main', 'type'], ['(String[] args) {\n'],
-  ['        boolean ', 'kw'], ['ok = check(usn, '], ['password', 'bad'], [');\n'],
-  ['        System.out.println(ok);   '], ['// false\n', 'com'],
-  ['    }\n}'],
-];
+import { IdCard, Tilt } from '@/components/motion';
 
 const POINTS = {
   student: [
@@ -37,15 +20,11 @@ const POINTS = {
 
 export function AuthLayout({ portal = 'student', title, subtitle, children, footer, deniedKey, live }: {
   portal?: 'student' | 'faculty'; title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode;
-  /** Changes each time a sign-in is refused, so the code card can react. */
+  /** Changes each time a sign-in is refused, so the identity card can react. */
   deniedKey?: number;
-  /** What is being typed into the sign-in form: the code card writes it out as it is typed. */
-  live?: { usn: string; password: number; focus: 'usn' | 'password' | null };
+  /** What is being typed into the form: the identity card on the right fills in as it is typed. */
+  live?: { id: string; name?: string; secret: number; focus?: 'id' | 'secret' | null };
 }) {
-  const showLive = !!live && (live.password > 0 || (!deniedKey && live.usn.length > 0));
-  const ready = !!live && live.usn.length >= 3 && live.password > 0;
-  const [typed, setTyped] = useState(false);
-  useEffect(() => setTyped(false), [deniedKey]);
   return (
     <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div className="flex min-h-screen flex-col px-6 py-6 sm:px-10">
@@ -54,8 +33,8 @@ export function AuthLayout({ portal = 'student', title, subtitle, children, foot
           <ThemeToggle />
         </div>
         <div className="flex flex-1 items-center justify-center py-10">
-          <div className="w-full max-w-sm animate-slide-up">
-            <span className="eyebrow mb-4 inline-flex items-center gap-2"><span className="h-2 w-2 rounded-full border border-ink bg-accent" />{portal} portal</span>
+          <div className="page-in w-full max-w-sm">
+            <span className="mb-4 inline-flex items-center gap-2 rounded-full bg-accent-soft px-3 py-1 text-2xs font-semibold uppercase tracking-wider text-accent-text">{portal} portal</span>
             <h1 className="text-[2rem] font-extrabold leading-tight">{title}</h1>
             {subtitle && <p className="mt-2 text-[0.9375rem] text-dim">{subtitle}</p>}
             <div className="mt-7">{children}</div>
@@ -65,36 +44,24 @@ export function AuthLayout({ portal = 'student', title, subtitle, children, foot
         <p className="text-center text-xs text-faint">JavaArena - Java learning and coding assessment platform</p>
       </div>
 
-      <aside className="relative hidden overflow-hidden border-l border-ink bg-[#14160f] text-zinc-100 lg:flex lg:flex-col lg:justify-between lg:p-12">
-        <div className="pointer-events-none absolute inset-0 opacity-[0.07]"
-          style={{ backgroundImage: 'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)', backgroundSize: '44px 44px' }} />
-        <div key={`c${deniedKey ?? 0}`} className={cn('relative rounded-xl border bg-[#0c0d0a] font-mono text-[0.8rem] leading-6', deniedKey ? 'shake border-red-400/70' : 'border-zinc-600')}>
-          <div className="flex items-center gap-1.5 border-b border-zinc-800 px-4 py-2.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" /><span className="h-2.5 w-2.5 rounded-full bg-zinc-700" /><span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
-            <span className="ml-3 text-xs text-zinc-500">Main.java</span>
-          </div>
-          {showLive ? (<>
-            <LiveCode tokens={signInTokens(live!.usn, live!.password, live!.focus)} className="min-h-[13.5rem] overflow-hidden px-5 py-4 text-zinc-300" />
-            <div className="border-t border-zinc-800 px-5 py-3 text-xs">
-              <span className={cn('mr-2 inline-block h-1.5 w-1.5 rounded-full', ready ? 'bg-[#d1f94a]' : 'rec-dot bg-amber-400')} />
-              {ready ? <><span className="text-[#d1f94a]">Ready</span><span className="ml-3 text-zinc-500">press Enter to sign in</span></>
-                : <><span className="text-amber-300">Typing</span><span className="ml-3 text-zinc-500">{live!.usn.length < 3 ? 'waiting for your USN' : 'waiting for your password'}</span></>}
-            </div>
-          </>) : (<>
-          <TypedCode key={deniedKey ?? 0} tokens={deniedKey ? DENIED : ACCEPTED} speed={deniedKey ? 9 : 14} delay={deniedKey ? 0 : 400} onDone={() => setTyped(true)}
-            className="min-h-[13.5rem] overflow-hidden px-5 py-4 text-zinc-300" />
-          <div key={`f${deniedKey ?? 0}`} className={cn('border-t border-zinc-800 px-5 py-3 text-xs transition-opacity duration-300', typed ? 'opacity-100' : 'opacity-0', deniedKey && 'denied-flash')}>
-            {deniedKey
-              ? <><span className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-red-400" /><span className="text-red-400">Wrong Answer</span><span className="ml-3 text-zinc-500">0/1 test cases - check your USN and password</span></>
-              : <><span className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" /><span className="text-emerald-400">Accepted</span><span className="ml-3 text-zinc-500">3/3 test cases - 84 ms</span></>}
-          </div>
-          </>)}
+      <aside className="relative hidden overflow-hidden text-white lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-10 lg:p-12"
+        style={{ background: 'linear-gradient(140deg, #6d4cf5 0%, #a855f7 45%, #ec4899 100%)' }}>
+        {/* Soft shapes floating behind the card */}
+        <span className="float-slow pointer-events-none absolute -left-10 top-16 h-44 w-44 rounded-[48px] bg-white/15" aria-hidden />
+        <span className="float pointer-events-none absolute right-10 top-10 h-20 w-20 rounded-full bg-sky-300/50" aria-hidden />
+        <span className="float-slow pointer-events-none absolute bottom-10 right-[-3rem] h-56 w-56 rounded-full bg-white/10" aria-hidden />
+        <span className="float pointer-events-none absolute bottom-24 left-16 h-12 w-12 rounded-2xl bg-amber-300/70" aria-hidden />
+
+        <div className="relative w-full max-w-md">
+          <IdCard portal={portal} id={live?.id ?? ''} name={live?.name} secret={live?.secret ?? 0} focus={live?.focus} deniedKey={deniedKey} />
         </div>
-        <ul className="stagger relative mt-10 space-y-6">
+        <ul className="stagger relative grid w-full max-w-md gap-3">
           {POINTS[portal].map((p) => (
-            <li key={p.title} className="flex gap-4">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-[#d1f94a] text-[#15170d]"><p.icon className="h-4 w-4" /></span>
-              <span><span className="block text-base font-bold">{p.title}</span><span className="block text-sm text-zinc-400">{p.text}</span></span>
+            <li key={p.title}>
+              <Tilt max={6} className="flex gap-4 rounded-2xl border border-white/25 bg-white/15 px-4 py-3 backdrop-blur">
+                <span className="lift-2 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-violet-600"><p.icon className="h-5 w-5" /></span>
+                <span><span className="block text-[0.9375rem] font-bold">{p.title}</span><span className="block text-sm text-white/80">{p.text}</span></span>
+              </Tilt>
             </li>
           ))}
         </ul>
@@ -109,7 +76,7 @@ export function PasswordInput(props: React.ComponentProps<typeof Input>) {
     <div className="relative">
       <Input {...props} type={show ? 'text' : 'password'} className="pr-10" />
       <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? 'Hide password' : 'Show password'} tabIndex={-1}
-        className="absolute right-1 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded text-faint hover:text-fg">
+        className="absolute right-1 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-faint hover:text-fg">
         {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
       </button>
     </div>

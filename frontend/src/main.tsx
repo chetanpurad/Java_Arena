@@ -7,7 +7,7 @@ import App from './App';
 import { AuthProvider } from './lib/auth';
 import { ThemeProvider, useTheme } from './lib/theme';
 import { ApiError } from './lib/api';
-import { WelcomeCurtain } from './components/motion';
+import { PointerField, WelcomeDoors } from './components/motion';
 import { CrashBoundary, ServerWaiting } from './components/ServerWaiting';
 import './index.css';
 
@@ -43,7 +43,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <ServerWaiting />
         </BrowserRouter>
         <ThemedToaster />
-        <WelcomeCurtain />
+        <WelcomeDoors />
+        <PointerField />
       </ThemeProvider>
     </QueryClientProvider>
   </React.StrictMode>,

@@ -30,13 +30,12 @@ export default {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
-      // Small, crisp corners everywhere.
-      borderRadius: { sm: '2px', DEFAULT: '3px', md: '4px', lg: '5px', xl: '6px', '2xl': '8px' },
+      // Big, soft corners everywhere.
+      borderRadius: { sm: '6px', DEFAULT: '8px', md: '12px', lg: '14px', xl: '20px', '2xl': '26px' },
       fontSize: { '2xs': ['0.6875rem', '1rem'] },
       boxShadow: {
-        // Flat by design: cards carry an ink outline instead of a shadow.
-        card: '0 0 #0000',
-        pop: '0 14px 36px rgb(0 0 0 / 0.16)',
+        card: '0 1px 2px rgb(40 20 120 / 0.04), 0 10px 28px -14px rgb(80 50 190 / 0.22)',
+        pop: '0 4px 10px rgb(40 20 120 / 0.06), 0 30px 60px -20px rgb(70 40 180 / 0.4)',
       },
       keyframes: {
         'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },

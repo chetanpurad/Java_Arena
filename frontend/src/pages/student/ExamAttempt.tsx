@@ -23,7 +23,7 @@ import { Logo } from '@/components/AppShell';
 import { CodeBlockView, Prose } from '@/components/RichText';
 import ResultPanel, { type ExecResult } from '@/components/ResultPanel';
 import Celebration from '@/components/Celebration';
-import { AlarmFlash, MonitorChip, MonitorIntro, WatchRadar } from '@/components/motion';
+import { AlarmFlash, MonitorChip, MonitorIntro, ShieldSpin } from '@/components/motion';
 import { useRunQueue } from '@/lib/runQueue';
 import type { CodeEditorHandle } from '@/components/CodeEditor';
 import ProblemDescription, { type ProblemDetail } from './ProblemDescription';
@@ -66,8 +66,8 @@ function Finished({ attemptId, initial }: { attemptId: string; initial: Result }
     <div className="grid min-h-screen place-items-center bg-bg p-4">
       <Card className="w-full max-w-md animate-scale-in p-8 text-center">
         {r.malpractice
-          ? <span className="stamp mx-auto inline-block rounded-md border-[3px] border-danger px-3 py-1 text-lg font-extrabold uppercase tracking-widest text-danger">Malpractice</span>
-          : <span className="stamp mx-auto grid h-12 w-12 place-items-center rounded-full border border-ink bg-accent text-accent-fg"><CheckCircle2 className="h-6 w-6" /></span>}
+          ? <span className="coin-in mx-auto inline-block rounded-full bg-danger px-4 py-1.5 text-sm font-extrabold uppercase tracking-widest text-white">Malpractice</span>
+          : <span className="coin-in grad mx-auto grid h-14 w-14 place-items-center rounded-full text-white shadow-pop"><CheckCircle2 className="h-6 w-6" /></span>}
         <h1 className="mt-4 text-lg font-semibold">Examination submitted</h1>
         <p className="mt-1 text-sm text-dim">{r.exam.title}</p>
         {r.malpractice ? (
@@ -465,7 +465,7 @@ export default function ExamAttempt() {
                 aria-current={i === current ? 'true' : undefined}
                 className={cn('tabular relative grid h-9 place-items-center rounded-md border text-[0.8125rem] font-medium transition-colors',
                   done ? 'pop border-success/40 bg-success-soft text-success' : 'border-strong bg-surface text-dim hover:bg-subtle',
-                  i === current && 'border-ink ring-2 ring-fg ring-offset-1 ring-offset-surface')}>
+                  i === current && 'border-accent ring-2 ring-accent ring-offset-1 ring-offset-surface')}>
                 {i + 1}
                 {ans.marked_for_review && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-surface bg-warning" />}
               </button>
@@ -482,10 +482,10 @@ export default function ExamAttempt() {
   );
 
   return (
-    <div className="flex h-screen flex-col bg-bg">
+    <div className="flex h-screen flex-col">
       {watchIntro === 'playing' && !gated && <MonitorIntro onDone={() => setWatchIntro('done')} />}
       {alarm > 0 && <AlarmFlash key={alarm} />}
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-ink bg-surface px-4">
+      <header className="glass flex h-14 shrink-0 items-center gap-3 border-b border-ink px-4">
         <Logo className="hidden sm:inline-flex" />
         <span className="hidden h-5 w-px bg-border sm:block" />
         <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{exam.title}</h1>
@@ -518,7 +518,7 @@ export default function ExamAttempt() {
       {gated ? (
         <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto p-4">
           <Card className="w-full max-w-lg animate-scale-in p-8">
-            <WatchRadar size={52} className="text-fg" />
+            <ShieldSpin size={56} className="mb-2" />
             <h2 className="mt-4 text-2xl font-extrabold">{armed.current ? 'Return to full screen to continue' : 'This examination runs in full screen'}</h2>
             <p className="mt-1.5 text-sm text-dim">
               {armed.current ? 'You left full-screen mode. This has been recorded. The timer is still running.' : 'The questions appear once you enter full-screen mode. The timer has already started.'}
@@ -574,9 +574,9 @@ export default function ExamAttempt() {
                     return (
                       <button key={o.id} type="button" role={q.mcq!.allow_multiple ? 'checkbox' : 'radio'} aria-checked={selected} onClick={() => toggleOption(o.id)}
                         className={cn('flex w-full items-start gap-3 rounded-lg border px-4 py-3.5 text-left text-[0.9rem] transition-colors',
-                          selected ? 'select-pop border-ink bg-accent-soft ring-1 ring-ink' : 'border-strong bg-surface hover:bg-subtle')}>
+                          selected ? 'select-pop border-accent bg-accent-soft ring-2 ring-accent/30' : 'border-strong bg-surface hover:bg-subtle')}>
                         <span className={cn('mt-0.5 grid h-5 w-5 shrink-0 place-items-center border text-2xs font-semibold',
-                          q.mcq!.allow_multiple ? 'rounded' : 'rounded-full', selected ? 'pop border-ink bg-accent text-accent-fg' : 'border-strong text-faint')}>
+                          q.mcq!.allow_multiple ? 'rounded' : 'rounded-full', selected ? 'pop grad border-transparent text-white' : 'border-strong text-faint')}>
                           {String.fromCharCode(65 + i)}
                         </span>
                         <span className="whitespace-pre-wrap">{o.text}</span>

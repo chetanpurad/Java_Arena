@@ -4,7 +4,6 @@ import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { SECTIONS, SEMESTERS } from '@/lib/utils';
 import { Alert, Button, Field, Input, Select } from '@/components/ui';
-import { TypingMeter } from '@/components/motion';
 import { AuthLayout, PasswordInput } from './AuthLayout';
 
 const EMAIL_DOMAIN = 'kletech.ac.in';
@@ -67,14 +66,13 @@ export default function Register() {
   };
 
   return (
-    <AuthLayout portal="student" title="Create your student account" subtitle="Use your college details so faculty can identify you."
+    <AuthLayout portal="student" live={{ id: form.usn, name: form.full_name, secret: form.password.length }} title="Create your student account" subtitle="Use your college details so faculty can identify you."
       footer={<>Already registered? <Link to="/login" className="font-medium text-accent-text hover:underline">Sign in</Link></>}>
       <form onSubmit={submit} className="space-y-4" noValidate>
         {formError && <Alert tone="danger">{formError}</Alert>}
         <Field label="Full name" error={errors.full_name}><Input value={form.full_name} onChange={set('full_name')} autoComplete="name" autoFocus invalid={!!errors.full_name} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Student ID / USN" error={errors.usn}><div className="field-fx"><Input value={form.usn} onChange={set('usn')} placeholder="01FE25BCA000" invalid={!!errors.usn} className="uppercase" /></div>
-            <TypingMeter count={form.usn.trim().length} slots={12} done={form.usn.trim().length >= 12} /></Field>
+          <Field label="Student ID / USN" error={errors.usn}><Input value={form.usn} onChange={set('usn')} placeholder="01FE25BCA000" invalid={!!errors.usn} className="uppercase" /></Field>
           <Field label="College email" error={errors.email} hint="Filled in from your USN."><Input type="email" value={form.email} readOnly tabIndex={-1} placeholder="01fe25bca000@kletech.ac.in" invalid={!!errors.email} className="bg-subtle" /></Field>
         </div>
         <Field label="Department"><Input value="BCA - Computer Applications" disabled readOnly /></Field>
@@ -91,14 +89,12 @@ export default function Register() {
           </Field>
         </div>
         <Field label="Password" error={errors.password} hint="At least 8 characters. Avoid common passwords.">
-          <div className="field-fx"><PasswordInput value={form.password} onChange={set('password')} autoComplete="new-password" invalid={!!errors.password} /></div>
-          <TypingMeter count={form.password.length} slots={8} done={form.password.length >= 8} />
+          <PasswordInput value={form.password} onChange={set('password')} autoComplete="new-password" invalid={!!errors.password} />
         </Field>
         <Field label="Confirm password" error={errors.confirm}>
-          <div className="field-fx"><PasswordInput value={form.confirm} onChange={set('confirm')} autoComplete="new-password" invalid={!!errors.confirm} /></div>
-          <TypingMeter count={form.confirm.length} slots={Math.max(8, form.password.length)} done={!!form.confirm && form.confirm === form.password} />
+          <PasswordInput value={form.confirm} onChange={set('confirm')} autoComplete="new-password" invalid={!!errors.confirm} />
         </Field>
-        <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy}>Create account</Button>
+        <Button type="submit" variant="accent" size="lg" className="w-full" loading={busy}>Create account</Button>
       </form>
     </AuthLayout>
   );

@@ -112,7 +112,7 @@ export default function ProblemDescription({ problem, showHeader = true }: { pro
             <IOBlock label="Sample input" text={problem.sample_input} />
             <IOBlock label="Sample output" text={problem.sample_output} />
           </div>
-          {problem.sample_explanation && <div className="mt-3 rounded-md border-l-[3px] border-fg bg-accent-soft/60 px-3 py-2"><Prose text={problem.sample_explanation} /></div>}
+          {problem.sample_explanation && <div className="mt-3 rounded-md border-l-[3px] border-accent bg-accent-soft/60 px-3 py-2"><Prose text={problem.sample_explanation} /></div>}
         </Section>
       )}
       {problem.public_test_cases.map((c, i) => (

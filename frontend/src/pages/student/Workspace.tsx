@@ -86,7 +86,7 @@ export default function Workspace() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [pendingLoad, setPendingLoad] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState<number | null>(null);
-  // The challenge is typed out on a dark screen before the editor opens (Enter skips it).
+  // A card for the challenge flies in before the editor opens (Enter starts at once).
   const [intro, setIntro] = useState(true);
   useEffect(() => setIntro(true), [problemId]);
   const queue = useRunQueue();
@@ -163,7 +163,7 @@ export default function Workspace() {
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
       {intro && <ChallengeIntro key={problemId} number={p.id} title={p.title} hunt={hunt} bugs={p.bug_count}
-        meta={[p.difficulty, p.topic?.title, `${cases.length + p.hidden_test_case_count} test cases`].filter(Boolean).join(' · ')}
+        meta={[p.difficulty, p.topic?.title, `${cases.length + p.hidden_test_case_count} test cases`].filter((m): m is string => !!m)}
         onDone={() => { setIntro(false); editorRef.current?.focus?.(); }} />}
       <div className="flex shrink-0 items-center gap-2 border-b bg-surface px-3 py-2">
         <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={() => navigate('/student/challenges')}>Challenges</Button>
@@ -187,7 +187,7 @@ export default function Workspace() {
         </section>
 
         <div onPointerDown={startDrag} role="separator" aria-orientation="vertical" aria-label="Resize panels"
-          className="hidden w-1 shrink-0 cursor-col-resize bg-border transition-colors hover:bg-fg lg:block" />
+          className="hidden w-1 shrink-0 cursor-col-resize bg-border transition-colors hover:bg-accent lg:block" />
 
         {/* RIGHT: editor + output */}
         <section className={cn('min-h-0 min-w-0 flex-1 flex-col lg:flex', mobileView === 'code' ? 'flex' : 'hidden')}>

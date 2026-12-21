@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom';
 import { AlertTriangle, ChevronLeft, ChevronRight, Loader2, Search, X, type LucideIcon } from 'lucide-react';
 import { cn, initials, type Tone } from '@/lib/utils';
 import { errorMessage } from '@/lib/api';
-import { CountUp } from './motion';
+import { CountUp, magnetHandlers, tiltHandlers } from './motion';
 
 // ---- Feedback ------------------------------------------------------------------
 export function Spinner({ className }: { className?: string }) {
@@ -50,7 +50,7 @@ export function EmptyState({ icon: Icon, title, description, action, className }
 }) {
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-14 text-center', className)}>
-      {Icon && <div className="mb-4 grid h-11 w-11 place-items-center float rounded-md border border-ink bg-accent text-accent-fg"><Icon className="h-5 w-5" /></div>}
+      {Icon && <div className="mb-4 grid h-11 w-11 place-items-center float grad rounded-2xl text-white shadow-card"><Icon className="h-5 w-5" /></div>}
       <h3 className="text-base font-bold">{title}</h3>
       {description && <p className="mt-1 max-w-sm text-sm text-dim">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
@@ -90,11 +90,11 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const buttonVariants: Record<ButtonVariant, string> = {
-  primary: 'border border-ink bg-fg text-bg hover:bg-fg/85',
-  accent: 'border border-ink bg-accent text-accent-fg hover:brightness-95',
-  secondary: 'border border-ink bg-surface text-fg hover:bg-subtle',
+  primary: 'bg-accent text-accent-fg shadow-[0_8px_20px_-8px_rgb(var(--accent)/0.7)] hover:brightness-110',
+  accent: 'btn-grad text-white',
+  secondary: 'border border-strong bg-surface text-fg shadow-card hover:bg-subtle',
   ghost: 'text-dim hover:bg-subtle hover:text-fg',
-  danger: 'border border-ink bg-danger text-white hover:bg-danger/90 dark:text-accent-fg',
+  danger: 'bg-danger text-white hover:brightness-110 dark:text-[#1e1b3a]',
 };
 const buttonSizes = { sm: 'h-8 px-3 text-[0.8125rem] gap-1.5', md: 'h-9 px-4 text-sm gap-2', lg: 'h-11 px-5 text-[0.9375rem] gap-2' };
 
@@ -102,8 +102,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   { variant = 'secondary', size = 'md', loading, icon: Icon, className, children, disabled, type = 'button', ...rest }, ref) {
   return (
     <button ref={ref} type={type} disabled={disabled || loading}
-      className={cn('btn inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-semibold', variant === 'accent' && 'btn-shine', ' transition-[background-color,filter,transform] active:translate-y-px',
-        'disabled:pointer-events-none disabled:opacity-50', buttonVariants[variant], buttonSizes[size], className)} {...rest}>
+      className={cn('btn inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full font-semibold',
+        'disabled:pointer-events-none disabled:opacity-50', buttonVariants[variant], buttonSizes[size], className)}
+      {...(variant === 'primary' || variant === 'accent' ? magnetHandlers : null)} {...rest}>
       {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : Icon && <Icon className="h-4 w-4" />}
       {children}
     </button>
@@ -113,7 +114,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 export function IconButton({ icon: Icon, label, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: LucideIcon; label: string }) {
   return (
     <button type="button" aria-label={label} title={label}
-      className={cn('inline-grid h-8 w-8 shrink-0 place-items-center rounded-md text-dim transition-colors hover:bg-subtle hover:text-fg disabled:pointer-events-none disabled:opacity-40', className)} {...rest}>
+      className={cn('inline-grid h-8 w-8 shrink-0 place-items-center rounded-full text-dim transition-colors hover:bg-accent-soft hover:text-accent-text disabled:pointer-events-none disabled:opacity-40', className)} {...rest}>
       <Icon className="h-4 w-4" />
     </button>
   );
@@ -121,7 +122,7 @@ export function IconButton({ icon: Icon, label, className, ...rest }: ButtonHTML
 
 // ---- Form controls ---------------------------------------------------------------
 const controlBase = 'w-full rounded-md border border-strong bg-surface px-3 text-sm text-fg transition-colors placeholder:text-faint ' +
-  'focus:border-ink focus:outline-none focus:ring-2 focus:ring-accent disabled:cursor-not-allowed disabled:bg-subtle disabled:opacity-70';
+  'focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/20 disabled:cursor-not-allowed disabled:bg-subtle disabled:opacity-70';
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }>(
   function Input({ className, invalid, ...rest }, ref) {
@@ -181,8 +182,8 @@ export function Switch({ checked, onChange, label, description, disabled }: {
         <span><span className="block text-sm font-medium">{label}</span>{description && <span className="block text-xs text-dim">{description}</span>}</span>
       )}
       <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
-        className={cn('relative mt-0.5 h-5 w-9 shrink-0 rounded-full border border-ink transition-colors', checked ? 'bg-accent' : 'bg-muted')}>
-        <span className={cn('absolute left-px top-px h-4 w-4 rounded-full border border-ink bg-white transition-transform', checked && 'translate-x-4')} />
+        className={cn('relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors', checked ? 'grad' : 'bg-muted')}>
+        <span className={cn('absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform', checked && 'translate-x-4')} />
       </button>
     </label>
   );
@@ -192,10 +193,10 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
   value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; className?: string;
 }) {
   return (
-    <div className={cn('inline-flex rounded-md border border-ink bg-surface p-0.5', className)}>
+    <div className={cn('inline-flex rounded-full border border-ink bg-subtle p-1', className)}>
       {options.map((o) => (
         <button key={o.value} type="button" onClick={() => onChange(o.value)}
-          className={cn('rounded px-3 py-1 text-[0.8125rem] font-medium transition-colors', value === o.value ? 'bg-fg text-bg' : 'text-dim hover:text-fg')}>
+          className={cn('rounded-full px-3 py-1 text-[0.8125rem] font-semibold transition-colors', value === o.value ? 'bg-surface text-accent-text shadow-card' : 'text-dim hover:text-fg')}>
           {o.label}
         </button>
       ))}
@@ -204,8 +205,9 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
 }
 
 // ---- Surfaces ----------------------------------------------------------------------
-export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('rounded-xl border border-ink bg-surface', className)} {...rest} />;
+/** `tilt` makes the card lean toward the mouse in 3D. */
+export function Card({ className, tilt, ...rest }: HTMLAttributes<HTMLDivElement> & { tilt?: boolean }) {
+  return <div className={cn('rounded-xl border border-ink bg-surface shadow-card', tilt && 'tilt3d', className)} {...(tilt ? tiltHandlers(9) : null)} {...rest} />;
 }
 
 export function CardHeader({ title, description, action, className }: { title: ReactNode; description?: ReactNode; action?: ReactNode; className?: string }) {
@@ -237,16 +239,16 @@ export function PageHeader({ title, description, actions, back }: { title: React
 
 export function Stat({ label, value, hint, icon: Icon, tone = 'neutral' }: { label: string; value: ReactNode; hint?: ReactNode; icon?: LucideIcon; tone?: Tone }) {
   const tones: Record<Tone, string> = {
-    neutral: 'bg-subtle text-dim', accent: 'bg-accent text-accent-fg', success: 'bg-success-soft text-success',
+    neutral: 'bg-subtle text-dim', accent: 'grad text-white', success: 'bg-success-soft text-success',
     warning: 'bg-warning-soft text-warning', danger: 'bg-danger-soft text-danger', info: 'bg-info-soft text-info',
   };
   return (
-    <Card className="p-5">
+    <Card tilt className="p-5">
       <div className="flex items-center justify-between">
         <span className="eyebrow">{label}</span>
-        {Icon && <span className={cn('grid h-8 w-8 place-items-center rounded-md border border-ink/70', tones[tone])}><Icon className="h-4 w-4" /></span>}
+        {Icon && <span className={cn('lift-2 grid h-10 w-10 place-items-center rounded-2xl', tones[tone])}><Icon className="h-4 w-4" /></span>}
       </div>
-      <div className="tabular mt-2 text-[2rem] font-extrabold leading-none tracking-tight"><CountUp value={value} /></div>
+      <div className="lift-1 tabular mt-2 text-[2rem] font-extrabold leading-none tracking-tight"><CountUp value={value} /></div>
       {hint && <div className="mt-2 text-xs text-dim">{hint}</div>}
     </Card>
   );
@@ -254,19 +256,19 @@ export function Stat({ label, value, hint, icon: Icon, tone = 'neutral' }: { lab
 
 export function Badge({ tone = 'neutral', children, className, dot }: { tone?: Tone; children: ReactNode; className?: string; dot?: boolean }) {
   const tones: Record<Tone, string> = {
-    neutral: 'bg-subtle text-dim border-strong', accent: 'bg-accent text-accent-fg border-ink',
+    neutral: 'bg-subtle text-dim border-strong', accent: 'bg-accent-soft text-accent-text border-accent/25',
     success: 'bg-success-soft text-success border-success/40', warning: 'bg-warning-soft text-warning border-warning/45',
     danger: 'bg-danger-soft text-danger border-danger/40', info: 'bg-info-soft text-info border-info/40',
   };
   return (
-    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-1.5 py-0.5 text-xs font-semibold', tones[tone], className)}>
+    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold', tones[tone], className)}>
       {dot && <span className="dot-live h-1.5 w-1.5 rounded-full bg-current" />}{children}
     </span>
   );
 }
 
 export function Avatar({ name, className }: { name?: string; className?: string }) {
-  return <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-md border border-ink bg-accent text-xs font-bold text-accent-fg', className)}>{initials(name)}</span>;
+  return <span className={cn('grid h-8 w-8 shrink-0 place-items-center grad rounded-full text-xs font-bold text-white', className)}>{initials(name)}</span>;
 }
 
 export function ProgressBar({ value, className, tone = 'accent' }: { value: number; className?: string; tone?: 'accent' | 'success' }) {
@@ -275,8 +277,8 @@ export function ProgressBar({ value, className, tone = 'accent' }: { value: numb
   const [width, setWidth] = useState(0);
   useEffect(() => { const f = requestAnimationFrame(() => setWidth(v)); return () => cancelAnimationFrame(f); }, [v]);
   return (
-    <div className={cn('h-2 w-full overflow-hidden rounded-full border border-ink bg-surface', className)} role="progressbar" aria-valuenow={v} aria-valuemin={0} aria-valuemax={100}>
-      <div className={cn('h-full border-r border-ink transition-[width] duration-1000 ease-out', v <= 0 && 'border-r-0', tone === 'success' ? 'bg-success' : 'bg-accent')} style={{ width: `${width}%` }} />
+    <div className={cn('h-2 w-full overflow-hidden rounded-full bg-muted', className)} role="progressbar" aria-valuenow={v} aria-valuemin={0} aria-valuemax={100}>
+      <div className={cn('h-full rounded-full transition-[width] duration-1000 ease-out', tone === 'success' ? 'bg-success' : 'grad')} style={{ width: `${width}%` }} />
     </div>
   );
 }
@@ -291,7 +293,7 @@ export function ProgressRing({ value, size = 96, stroke = 8, children }: { value
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-muted" />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} strokeLinecap="round"
-          strokeDasharray={c} strokeDashoffset={c - (drawn / 100) * c} className="stroke-fg transition-all duration-1000 ease-out" />
+          strokeDasharray={c} strokeDashoffset={c - (drawn / 100) * c} className="stroke-accent transition-all duration-1000 ease-out" />
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center">{children ?? <span className="tabular text-lg font-extrabold"><CountUp value={`${Math.round(v)}%`} /></span>}</div>
     </div>
@@ -303,12 +305,12 @@ export function Tabs<T extends string>({ value, onChange, tabs, className }: {
   value: T; onChange: (v: T) => void; tabs: { value: T; label: ReactNode; count?: number }[]; className?: string;
 }) {
   return (
-    <div className={cn('flex gap-1 overflow-x-auto border-b border-ink', className)} role="tablist">
+    <div className={cn('flex gap-1 overflow-x-auto border-b', className)} role="tablist">
       {tabs.map((t) => (
         <button key={t.value} role="tab" aria-selected={value === t.value} type="button" onClick={() => onChange(t.value)}
           className={cn('relative -mb-px flex items-center gap-2 whitespace-nowrap border-b-[3px] border-transparent px-3 py-2.5 text-sm font-semibold transition-colors',
             value === t.value ? 'text-fg' : 'text-dim hover:text-fg')}>
-          {value === t.value && <span className="tab-line absolute inset-x-0 -bottom-[3px] h-[3px] origin-left bg-fg" />}
+          {value === t.value && <span className="tab-line absolute inset-x-0 -bottom-[3px] h-[3px] origin-left rounded-full grad" />}
           {t.label}
           {t.count !== undefined && <span className="tabular rounded border border-strong bg-surface px-1.5 text-xs text-dim">{t.count}</span>}
         </button>
@@ -322,7 +324,7 @@ export function Table({ className, children }: { className?: string; children: R
   return <div className="overflow-x-auto"><table className={cn('w-full text-left text-sm', className)}>{children}</table></div>;
 }
 export function Th({ className, ...rest }: ThHTMLAttributes<HTMLTableCellElement>) {
-  return <th className={cn('whitespace-nowrap border-b border-ink bg-subtle px-5 py-2.5 text-2xs font-semibold uppercase tracking-[0.09em] text-dim', className)} {...rest} />;
+  return <th className={cn('whitespace-nowrap border-b bg-subtle/70 px-5 py-2.5 text-2xs font-semibold uppercase tracking-[0.09em] text-dim', className)} {...rest} />;
 }
 export function Td({ className, ...rest }: TdHTMLAttributes<HTMLTableCellElement>) {
   return <td className={cn('border-b px-5 py-3 align-middle', className)} {...rest} />;
@@ -366,9 +368,9 @@ export function Modal({ open, onClose, title, description, children, footer, siz
   const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' };
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center">
-      <div className="fixed inset-0 animate-fade-in bg-black/55" onClick={onClose} />
+      <div className="fixed inset-0 animate-fade-in bg-[#1e1b3a]/40 backdrop-blur-sm" onClick={onClose} />
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId}
-        className={cn('relative my-8 w-full animate-scale-in rounded-xl border border-ink bg-surface shadow-pop outline-none', widths[size])}>
+        className={cn('relative my-8 w-full animate-scale-in rounded-2xl border border-ink bg-surface shadow-pop outline-none', widths[size])}>
         <div className="flex items-start justify-between gap-4 border-b px-5 py-4">
           <div><h2 id={titleId} className="text-lg font-bold">{title}</h2>{description && <p className="mt-0.5 text-sm text-dim">{description}</p>}</div>
           <IconButton icon={X} label="Close" onClick={onClose} className="-mr-1.5 -mt-1" />
@@ -410,7 +412,7 @@ export function Menu({ trigger, children, align = 'right' }: { trigger: ReactNod
     <div ref={ref} className="relative inline-block">
       <div onClick={() => setOpen((o) => !o)}>{trigger}</div>
       {open && (
-        <div className={cn('absolute z-40 mt-1.5 min-w-[11rem] animate-scale-in rounded-lg border border-ink bg-surface p-1 shadow-pop', align === 'right' ? 'right-0' : 'left-0')}>
+        <div className={cn('absolute z-40 mt-1.5 min-w-[11rem] animate-scale-in rounded-xl border border-ink bg-surface p-1.5 shadow-pop', align === 'right' ? 'right-0' : 'left-0')}>
           {children(() => setOpen(false))}
         </div>
       )}
