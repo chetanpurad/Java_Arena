@@ -174,7 +174,7 @@ export function Checkbox({ label, className, ...rest }: InputHTMLAttributes<HTML
 }
 
 export function Switch({ checked, onChange, label, description, disabled }: {
-  checked: boolean; onChange: (v: boolean) => void; label?: string; description?: string; disabled?: boolean;
+  checked: boolean; onChange: (v: boolean) => void; label?: ReactNode; description?: string; disabled?: boolean;
 }) {
   return (
     <label className={cn('flex cursor-pointer items-start justify-between gap-4', disabled && 'cursor-not-allowed opacity-60')}>

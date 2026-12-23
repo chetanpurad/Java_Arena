@@ -16,7 +16,7 @@ from questions.models import Question, MCQQuestion
 from submissions.models import Submission
 from submissions.views import submission_brief
 from . import services
-from .models import Exam, ExamAttempt, StudentAnswer
+from .models import Exam, ExamAttempt, ExamRetake, StudentAnswer
 from .views import exam_brief, student_result
 
 User = get_user_model()
@@ -151,26 +151,34 @@ class FacultyDashboardView(APIView):
         })
 
 
-def student_exam_history(student):
+def student_exam_history(student, staff=False):
     services.close_expired(ExamAttempt.objects.filter(student=student))
-    return [student_result(a) for a in closed_attempts().filter(student=student).select_related('exam').order_by('-submitted_at')]
+    return [student_result(a, staff) for a in
+            closed_attempts().filter(student=student).select_related('exam').order_by('-submitted_at')]
 
 
-def student_overview(student):
+def student_overview(student, staff=False):
+    """`staff=False` is the student's own view: examinations whose results faculty have not
+    released yet are left out of every figure, so nothing about them can be worked out."""
     subs = Submission.objects.filter(student=student)
+    if not staff:
+        subs = subs.exclude(pk__in=services.withheld_submission_ids(student))
     practice = subs.filter(kind='practice')
     solved_ids = set(practice.filter(status='Accepted').values_list('question_id', flat=True))
     by_diff = {d: 0 for d in ('Easy', 'Medium', 'Hard')}
     for q in Question.objects.filter(pk__in=solved_ids).values('difficulty'):
         by_diff[q['difficulty']] = by_diff.get(q['difficulty'], 0) + 1
     attempts = closed_attempts().filter(student=student)
+    taken = attempts.count()
+    if not staff:
+        attempts = attempts.filter(exam__results_released=True)
     exam_pcts = [float(a.score) / float(a.total_marks) * 100 for a in attempts if a.total_marks]
     return {
         'solved': len(solved_ids), 'solved_by_difficulty': by_diff,
         'total_problems': Question.objects.filter(is_active=True, in_library=True).count(),
         'submissions': subs.count(),
         'acceptance_rate': pct(subs.filter(status='Accepted').count(), subs.count()),
-        'exams_taken': attempts.count(),
+        'exams_taken': taken,
         'exam_average_percent': round(sum(exam_pcts) / len(exam_pcts), 1) if exam_pcts else None,
         'activity': daily_activity(subs),
         'verdicts': verdict_breakdown(subs),
@@ -183,11 +191,11 @@ class FacultyStudentPerformanceView(APIView):
 
     def get(self, request, pk):
         student = get_object_or_404(User.objects.select_related('dept'), pk=pk, role='student')
-        data = student_overview(student)
+        data = student_overview(student, staff=True)
         data['student'] = UserSerializer(student).data
         data['recent_submissions'] = [submission_brief(s) for s in
                                       Submission.objects.filter(student=student).select_related('question')[:25]]
-        data['exam_history'] = student_exam_history(student)
+        data['exam_history'] = student_exam_history(student, staff=True)
         return Response(data)
 
 
@@ -405,9 +413,18 @@ class StudentDashboardView(APIView):
 
         data['available_exams'] = [row(e) for e in exams if e.phase(now) == 'active'
                                    and (e.id in open_attempts or used.get(e.id, 0) < e.max_attempts)]
+        # Re-attempts granted by faculty that are open now, with their own closing time.
+        listed = {r['id'] for r in data['available_exams']}
+        for r in ExamRetake.pending(student).filter(start_at__lte=now).select_related('exam').prefetch_related('exam__exam_questions'):
+            if r.exam_id not in listed and r.exam.status == 'published':
+                item = row(r.exam)
+                item.update(end_at=r.end_at, retake=True)
+                data['available_exams'].append(item)
+                listed.add(r.exam_id)
         data['upcoming_exams'] = [row(e) for e in exams if e.phase(now) == 'upcoming']
         data['recent_submissions'] = [submission_brief(s) for s in
-                                      Submission.objects.filter(student=student).select_related('question')[:6]]
+                                      Submission.objects.filter(student=student)
+                                      .exclude(pk__in=services.withheld_submission_ids(student)).select_related('question')[:6]]
         data['recent_results'] = student_exam_history(student)[:4]
         data['board'] = activity_board(student)
         return Response(data)

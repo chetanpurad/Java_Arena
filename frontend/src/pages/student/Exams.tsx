@@ -6,10 +6,11 @@ import { toast } from 'sonner';
 import { api, errorMessage } from '@/lib/api';
 import { formatDate, formatDuration, num } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
+import { ResultBadge, ScoreText } from '@/components/ResultStatus';
 import { Alert, Badge, Button, Card, Checkbox, EmptyState, ErrorState, Modal, PageHeader, Skeleton } from '@/components/ui';
 
 interface StudentResult {
-  attempt_id: number; attempt_no: number; status: string; score: string; total_marks: string; passed: boolean; malpractice?: boolean; evaluated: boolean;
+  attempt_id: number; attempt_no: number; status: string; released?: boolean; score: string | null; total_marks: string; passed: boolean | null; malpractice?: boolean; evaluated: boolean;
   submitted_at: string | null;
 }
 interface Exam {
@@ -17,6 +18,7 @@ interface Exam {
   passing_marks: string; max_attempts: number; negative_marks: string; kind: 'mcq' | 'coding' | 'mixed' | 'empty';
   phase: 'upcoming' | 'active' | 'completed' | 'draft'; question_count: number;
   attempts_used: number; in_progress_attempt: number | null; can_start: boolean; require_fullscreen: boolean; max_violations: number; results: StudentResult[];
+  retake: { start_at: string; end_at: string; state: 'scheduled' | 'open' } | null;
 }
 
 const KIND_LABEL: Record<Exam['kind'], string> = { mcq: 'MCQ', coding: 'Coding', mixed: 'MCQ + Coding', empty: 'No questions' };
@@ -50,8 +52,8 @@ function ResultLinks({ results }: { results: StudentResult[] }) {
         <li key={r.attempt_id}>
           <Link to={`/student/results/${r.attempt_id}`} className="flex items-center gap-3 rounded-md px-2 py-1.5 text-[0.8125rem] transition-colors hover:bg-subtle">
             <span className="text-dim">Attempt {r.attempt_no}</span>
-            <span className="tabular font-medium">{num(r.score)} / {num(r.total_marks)}</span>
-            {!r.evaluated ? <Badge tone="warning">Evaluating</Badge> : (r.malpractice ? <Badge tone="danger" dot>Malpractice</Badge> : <Badge tone={r.passed ? 'success' : 'danger'}>{r.passed ? 'Pass' : 'Fail'}</Badge>)}
+            <ScoreText r={r} className="tabular" />
+            <ResultBadge r={r} />
             <span className="ml-auto text-xs font-medium text-accent-text">View result</span>
           </Link>
         </li>
@@ -104,9 +106,10 @@ export default function Exams() {
   if (query.isError || !query.data) return <Page><ErrorState error={query.error} onRetry={() => query.refetch()} /></Page>;
 
   const exams = query.data;
-  const available = exams.filter((e) => e.phase === 'active' && e.can_start);
-  const upcoming = exams.filter((e) => e.phase === 'upcoming');
-  const completed = exams.filter((e) => e.phase === 'completed' || (e.phase === 'active' && !e.can_start));
+  // A re-attempt given by faculty has its own window: it can open an examination that has already closed.
+  const available = exams.filter((e) => e.can_start && (e.phase === 'active' || e.retake?.state === 'open' || e.in_progress_attempt));
+  const upcoming = exams.filter((e) => e.phase === 'upcoming' && !available.includes(e));
+  const completed = exams.filter((e) => !available.includes(e) && !upcoming.includes(e) && e.phase !== 'draft');
 
   return (
     <Page>
@@ -125,9 +128,9 @@ export default function Exams() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="truncate text-[0.95rem] font-semibold">{e.title}</h3>
-                        <p className="mt-0.5 text-xs text-dim">{formatDate(e.start_at)} to {formatDate(e.end_at)}</p>
+                        <p className="mt-0.5 text-xs text-dim">{e.retake?.state === 'open' ? `Re-attempt open until ${formatDate(e.retake.end_at)}` : `${formatDate(e.start_at)} to ${formatDate(e.end_at)}`}</p>
                       </div>
-                      <div className="flex shrink-0 gap-1.5"><Badge>{KIND_LABEL[e.kind]}</Badge><Badge tone="success" dot>Open</Badge></div>
+                      <div className="flex shrink-0 gap-1.5"><Badge>{KIND_LABEL[e.kind]}</Badge>{e.retake?.state === 'open' && <Badge tone="accent">Re-attempt</Badge>}<Badge tone="success" dot>Open</Badge></div>
                     </div>
                     <Meta exam={e} />
                     <div className="mt-4 flex items-center gap-3">
@@ -173,6 +176,14 @@ export default function Exams() {
                         <p className="mt-0.5 text-xs text-dim">{e.phase === 'completed' ? `Closed ${formatDate(e.end_at)}` : `Open until ${formatDate(e.end_at)} - all attempts used`}</p>
                       </div>
                       <div className="flex shrink-0 gap-1.5"><Badge>{KIND_LABEL[e.kind]}</Badge>{e.results.length === 0 && <Badge tone="warning">Not attempted</Badge>}</div>
+                    </div>
+                    <div>
+                      {e.retake?.state === 'scheduled' && (
+                        <div className="mt-3 flex items-center gap-2 rounded-lg border border-accent/30 bg-accent-soft/50 px-3 py-2 text-[0.8125rem]">
+                          <CalendarClock className="h-4 w-4 shrink-0 text-accent-text" />
+                          <span>Your faculty has given you a <strong>re-attempt</strong>. It opens {formatDate(e.retake.start_at)} and closes {formatDate(e.retake.end_at)}.</span>
+                        </div>
+                      )}
                     </div>
                     <Meta exam={e} />
                     <ResultLinks results={e.results} />

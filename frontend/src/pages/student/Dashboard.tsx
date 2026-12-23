@@ -12,14 +12,15 @@ import {
 } from '@/components/ui';
 import ActivityBoard, { type Board } from '@/components/ActivityBoard';
 import { VerdictBadge } from '@/components/ResultPanel';
+import { ResultBadge, ScoreText } from '@/components/ResultStatus';
 
 interface ExamRow {
   id: number; title: string; start_at: string; end_at: string; duration_minutes: number; total_marks: string;
-  question_count: number; kind: string; max_attempts: number; attempts_used: number; in_progress_attempt: number | null;
+  question_count: number; kind: string; max_attempts: number; attempts_used: number; in_progress_attempt: number | null; retake?: boolean;
 }
 interface SubmissionBrief { id: number; question: { id: number; title: string }; status: string; passed_count: number; total_count: number; submitted_at: string }
 interface StudentResult {
-  attempt_id: number; score: string; total_marks: string; passed: boolean; malpractice?: boolean; evaluated: boolean; submitted_at: string | null;
+  attempt_id: number; released?: boolean; score: string | null; total_marks: string; passed: boolean | null; malpractice?: boolean; evaluated: boolean; submitted_at: string | null;
   exam: { id: number; title: string };
 }
 interface DashboardData {
@@ -78,7 +79,7 @@ export default function Dashboard() {
               {d.available_exams.map((e) => (
                 <li key={e.id} className="flex items-center gap-4 px-5 py-3.5">
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium">{e.title}</div>
+                    <div className="flex items-center gap-2 truncate text-sm font-medium">{e.title}{e.retake && <Badge tone="accent">Re-attempt</Badge>}</div>
                     <div className="mt-0.5 text-xs text-dim">{formatDuration(e.duration_minutes)} - {num(e.total_marks)} marks - closes {formatDate(e.end_at)}</div>
                   </div>
                   <Button size="sm" variant={e.in_progress_attempt ? 'accent' : 'primary'}
@@ -163,8 +164,8 @@ export default function Dashboard() {
                       <div className="truncate text-sm font-medium">{r.exam.title}</div>
                       <div className="mt-0.5 text-xs text-dim">{formatDate(r.submitted_at)}</div>
                     </div>
-                    <span className="tabular text-sm font-semibold">{num(r.score)}<span className="font-normal text-faint"> / {num(r.total_marks)}</span></span>
-                    {!r.evaluated ? <Badge tone="warning">Evaluating</Badge> : (r.malpractice ? <Badge tone="danger" dot>Malpractice</Badge> : <Badge tone={r.passed ? 'success' : 'danger'}>{r.passed ? 'Pass' : 'Fail'}</Badge>)}
+                    <ScoreText r={r} className="tabular text-sm" />
+                    <ResultBadge r={r} />
                   </Link>
                 </li>
               ))}

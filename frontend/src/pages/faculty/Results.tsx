@@ -26,7 +26,7 @@ function ExamsTab() {
           }
           return (
             <Table>
-              <thead><tr><Th>Examination</Th><Th>Audience</Th><Th>Window</Th><Th className="text-right">Total marks</Th><Th className="text-right">Attempts</Th><Th>Phase</Th><Th>Review</Th><Th className="w-10" /></tr></thead>
+              <thead><tr><Th>Examination</Th><Th>Audience</Th><Th>Window</Th><Th className="text-right">Total marks</Th><Th className="text-right">Attempts</Th><Th>Phase</Th><Th>Results</Th><Th className="w-10" /></tr></thead>
               <tbody>
                 {exams.map((e) => (
                   <Tr key={e.id} onClick={() => navigate(`/faculty/results/exams/${e.id}`)}>
@@ -36,7 +36,7 @@ function ExamsTab() {
                     <Td className="tabular text-right">{num(e.total_marks)}</Td>
                     <Td className="tabular text-right font-medium">{e.attempt_count}</Td>
                     <Td><PhaseBadge phase={e.phase} /></Td>
-                    <Td><Badge tone={e.allow_review ? 'success' : 'neutral'}>{e.allow_review ? 'Released' : 'Withheld'}</Badge></Td>
+                    <Td><Badge tone={e.results_released ? 'success' : 'warning'}>{e.results_released ? (e.allow_review ? 'Released with review' : 'Released') : 'Hidden'}</Badge></Td>
                     <Td><ChevronRight className="h-4 w-4 text-faint" /></Td>
                   </Tr>
                 ))}

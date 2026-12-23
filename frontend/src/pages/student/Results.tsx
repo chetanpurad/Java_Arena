@@ -4,14 +4,15 @@ import { Award, BarChart3, ClipboardList, History, Percent, Trophy } from 'lucid
 import { api } from '@/lib/api';
 import { formatDate, num } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
+import { ResultBadge, ScoreText, withheld } from '@/components/ResultStatus';
 import {
   Badge, Button, Card, CardHeader, EmptyState, ErrorState, PageHeader, QueryState, Skeleton, SkeletonCards, SkeletonRows, Stat, Table, Td, Th, Tr,
 } from '@/components/ui';
 import { BarList } from '@/components/charts';
 
 interface StudentResult {
-  attempt_id: number; attempt_no: number; status: 'submitted' | 'auto_submitted' | 'in_progress'; score: string; total_marks: string;
-  passed: boolean; malpractice?: boolean; evaluated: boolean; submitted_at: string | null; exam: { id: number; title: string; passing_marks: string };
+  attempt_id: number; attempt_no: number; status: 'submitted' | 'auto_submitted' | 'in_progress'; released?: boolean; score: string | null; total_marks: string;
+  passed: boolean | null; malpractice?: boolean; evaluated: boolean; submitted_at: string | null; exam: { id: number; title: string; passing_marks: string };
 }
 interface TopicRow { topic_id: number; topic: string; submissions: number; accepted: number; coding_success: number; mcq_answered: number; mcq_accuracy: number }
 interface Performance { solved: number; total_problems: number; acceptance_rate: number; submissions: number; topic_performance: TopicRow[] }
@@ -28,7 +29,8 @@ export default function Results() {
   const performance = useQuery({ queryKey: ['student-performance'], queryFn: () => api.get<Performance>('/api/analytics/student/performance/') });
 
   const rows = results.data ?? [];
-  const done = rows.filter((r) => r.evaluated);
+  const done = rows.filter((r) => r.evaluated && r.score !== null);
+  const awaited = rows.filter(withheld).length;
   const pcts = done.map(percentOf);
   const avg = pcts.length ? pcts.reduce((a, b) => a + b, 0) / pcts.length : null;
   const best = pcts.length ? Math.max(...pcts) : null;
@@ -66,9 +68,9 @@ export default function Results() {
                         <div className="font-medium">{r.exam.title}</div>
                         <div className="text-xs text-faint">Attempt {r.attempt_no}{r.status === 'auto_submitted' ? ' - auto-submitted' : ''}</div>
                       </Td>
-                      <Td className="tabular"><span className="font-semibold">{num(r.score)}</span><span className="text-faint"> / {num(r.total_marks)}</span></Td>
-                      <Td className="tabular text-dim">{r.evaluated ? `${Math.round(percentOf(r))}%` : '-'}</Td>
-                      <Td>{!r.evaluated ? <Badge tone="warning" dot>Evaluating</Badge> : (r.malpractice ? <Badge tone="danger" dot>Malpractice</Badge> : <Badge tone={r.passed ? 'success' : 'danger'}>{r.passed ? 'Pass' : 'Fail'}</Badge>)}</Td>
+                      <Td className="tabular"><ScoreText r={r} /></Td>
+                      <Td className="tabular text-dim">{r.evaluated && r.score !== null ? `${Math.round(percentOf(r))}%` : '-'}</Td>
+                      <Td><ResultBadge r={r} /></Td>
                       <Td className="whitespace-nowrap text-right text-dim">{formatDate(r.submitted_at)}</Td>
                     </Tr>
                   ))}

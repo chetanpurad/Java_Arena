@@ -52,11 +52,12 @@ export default function ExamResults() {
   const [exporting, setExporting] = useState(false);
 
   const review = useMutation({
-    mutationFn: (allow: boolean) => api.patch<ExamDetail>(`/api/exams/faculty/${id}/`, { allow_review: allow }),
-    onSuccess: (saved) => {
+    mutationFn: (change: { allow_review?: boolean; results_released?: boolean }) => api.patch<ExamDetail>(`/api/exams/faculty/${id}/`, change),
+    onSuccess: (saved, change) => {
       qc.setQueryData(keys.exam(id), saved);
       qc.invalidateQueries({ queryKey: keys.exams });
-      toast.success(saved.allow_review ? 'Students can now review their answers' : 'Answer review is now withheld');
+      if ('results_released' in change) toast.success(saved.results_released ? 'Results released: students can now see their marks' : 'Results hidden from students again');
+      else toast.success(saved.allow_review ? 'Students can now review their answers' : 'Answer review is now withheld');
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -137,9 +138,18 @@ export default function ExamResults() {
               <Card className="mt-6">
                 <div className="p-5">
                   {detail.isLoading ? <Skeleton className="h-10 w-full" /> : detail.data ? (
-                    <Switch checked={detail.data.allow_review} disabled={review.isPending} onChange={(v) => review.mutate(v)}
-                      label="Allow students to review answers"
-                      description="When on, students see correct answers, explanations and per-question marks for this examination. Hidden test cases always stay hidden." />
+                    <div className="space-y-5">
+                      <Switch checked={detail.data.results_released} disabled={review.isPending} onChange={(v) => review.mutate({ results_released: v })}
+                        label={<span className="flex items-center gap-2">Show results to students
+                          <Badge tone={detail.data.results_released ? 'success' : 'warning'}>{detail.data.results_released ? 'Released' : 'Hidden from students'}</Badge></span>}
+                        description="While this is off, students cannot see their marks or whether they passed. Finish reviewing the code first, then switch it on to release the results to everyone." />
+                      <Switch checked={detail.data.allow_review && detail.data.results_released} disabled={review.isPending || !detail.data.results_released}
+                        onChange={(v) => review.mutate({ allow_review: v })}
+                        label="Allow students to review answers"
+                        description={detail.data.results_released
+                          ? 'When on, students also see correct answers, explanations and per-question marks. Hidden test cases always stay hidden.'
+                          : 'Available after the results are released.'} />
+                    </div>
                   ) : <p className="text-sm text-dim">Could not load the review setting. <button type="button" className="font-medium text-accent-text hover:underline" onClick={() => detail.refetch()}>Retry</button></p>}
                 </div>
               </Card>

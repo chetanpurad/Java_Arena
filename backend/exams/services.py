@@ -9,7 +9,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from submissions import judge
-from .models import Exam, ExamAttempt, StudentAnswer
+from .models import Exam, ExamAttempt, ExamRetake, StudentAnswer
 
 log = logging.getLogger('javaarena.exams')
 TWO = Decimal('0.01')
@@ -31,18 +31,28 @@ def start_attempt(exam: Exam, student):
         if current:
             finalize(current, auto=True)
         now = timezone.now()
-        if exam.phase(now) != 'active':
-            raise ExamError('This examination is not open right now.', 403)
-        if len(attempts) >= exam.max_attempts:
-            raise ExamError('You have used all your attempts for this examination.', 403)
+        # A re-attempt granted by faculty has its own window and does not count against the attempt limit.
+        retake = (ExamRetake.objects.select_for_update()
+                  .filter(exam=exam, student=student, attempt__isnull=True, start_at__lte=now, end_at__gte=now)
+                  .order_by('start_at').first())
+        closes_at = retake.end_at if retake else exam.end_at
+        if not retake:
+            if exam.phase(now) != 'active':
+                raise ExamError('This examination is not open right now.', 403)
+            if len(attempts) >= exam.max_attempts:
+                raise ExamError('You have used all your attempts for this examination.', 403)
         # Each student gets their own random draw from the question pool.
         order = exam.draw_questions()
         if not order:
             raise ExamError('This examination has no questions.', 409)
-        deadline = min(now + timedelta(minutes=exam.duration_minutes), exam.end_at)
-        return ExamAttempt.objects.create(exam=exam, student=student, attempt_no=len(attempts) + 1,
-                                          deadline_at=deadline, question_order=order,
-                                          total_marks=exam.total_marks)
+        deadline = min(now + timedelta(minutes=exam.duration_minutes), closes_at)
+        attempt = ExamAttempt.objects.create(exam=exam, student=student,
+                                             attempt_no=max((a.attempt_no for a in attempts), default=0) + 1,
+                                             deadline_at=deadline, question_order=order, total_marks=exam.total_marks)
+        if retake:
+            retake.attempt = attempt
+            retake.save(update_fields=['attempt'])
+        return attempt
 
 
 def _score_mcq(answer, eq, negative):
@@ -382,6 +392,12 @@ def review_answer(ans, marks, note, by):
     ans.save(update_fields=['manual_marks', 'review_note', 'reviewed_by', 'reviewed_at', 'awarded_marks'])
     _total(ans.attempt)
     return ans
+
+
+def withheld_submission_ids(student):
+    """Judged exam code whose examination results are not released yet: hidden from the student."""
+    return list(StudentAnswer.objects.filter(attempt__student=student, attempt__exam__results_released=False,
+                                             submission__isnull=False).values_list('submission_id', flat=True))
 
 
 def rescore(attempt):

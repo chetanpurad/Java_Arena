@@ -38,6 +38,8 @@ class Exam(models.Model):
     max_violations = models.PositiveSmallIntegerField(default=1)
     # When true, students may review correct answers / explanations after submitting.
     allow_review = models.BooleanField(default=False)
+    # Students see their marks and pass / fail only after faculty release the results.
+    results_released = models.BooleanField(default=False)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -178,6 +180,37 @@ class ExamAttempt(models.Model):
     @property
     def accepts_answers(self):
         return self.status == 'in_progress' and timezone.now() <= self.deadline_at + self.GRACE
+
+
+class ExamRetake(models.Model):
+    """Faculty permission for one student to take an examination again, in its own time window.
+    It works whatever the examination's own dates and attempt limit are, and is used up by one attempt."""
+    exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name='retakes')
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='exam_retakes')
+    start_at = models.DateTimeField()
+    end_at = models.DateTimeField()
+    note = models.CharField(max_length=255, blank=True, default='')
+    granted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    # The attempt taken under this permission (empty until the student starts it).
+    attempt = models.OneToOneField(ExamAttempt, null=True, blank=True, on_delete=models.SET_NULL, related_name='retake')
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def state(self, now=None):
+        now = now or timezone.now()
+        if self.attempt_id:
+            return 'used'
+        if now < self.start_at:
+            return 'scheduled'
+        return 'open' if now <= self.end_at else 'missed'
+
+    @staticmethod
+    def pending(student, exam=None):
+        """Permissions not used yet and not past their window."""
+        qs = ExamRetake.objects.filter(student=student, attempt__isnull=True, end_at__gte=timezone.now())
+        return qs.filter(exam=exam) if exam is not None else qs
 
 
 class ExamViolation(models.Model):

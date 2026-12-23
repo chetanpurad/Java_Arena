@@ -20,7 +20,7 @@ from questions.serializers import student_mcq, student_problem_detail, topic_bri
 from submissions import judge
 from submissions.views import read_code, raw_run, runner_down
 from . import services
-from .models import Exam, ExamQuestion, ExamAssignment, ExamAttempt
+from .models import Exam, ExamQuestion, ExamAssignment, ExamAttempt, ExamRetake
 
 User = get_user_model()
 
@@ -40,6 +40,7 @@ def exam_brief(exam):
         'pool_count': len(exam.exam_questions.all()),         # what faculty selected
         'mcq_pick': exam.mcq_pick, 'coding_pick': exam.coding_pick,
         'require_fullscreen': exam.require_fullscreen, 'max_violations': exam.max_violations,
+        'results_released': exam.results_released,
     }
 
 
@@ -110,7 +111,7 @@ def _apply_exam_payload(exam, data, creating):
         exam.passing_marks = _dec(data['passing_marks'], 'passing_marks')
     if 'negative_marks' in data:
         exam.negative_marks = _dec(data['negative_marks'], 'negative_marks')
-    for key in ('shuffle_questions', 'allow_review', 'require_fullscreen'):
+    for key in ('shuffle_questions', 'allow_review', 'require_fullscreen', 'results_released'):
         if key in data:
             setattr(exam, key, bool(data[key]))
     if not errors and exam.start_at and exam.end_at and exam.end_at <= exam.start_at:
@@ -460,6 +461,8 @@ class FacultyAttemptDetailView(APIView):
         data['violations'] = [{'kind': v.kind, 'label': v.get_kind_display(), 'counted': v.counted,
                                'ip_address': v.ip_address, 'created_at': v.created_at} for v in a.violations.all()]
         data['max_violations'] = a.exam.max_violations
+        data['retakes'] = [retake_row(r) for r in
+                           ExamRetake.objects.filter(exam=a.exam, student=a.student).select_related('granted_by')]
         return Response(data)
 
     def patch(self, request, pk):
@@ -534,6 +537,48 @@ class FacultyAnswerMarksView(APIView):
                          'score': attempt.score, 'passed': attempt.passed})
 
 
+class FacultyRetakeView(APIView):
+    """
+    Re-attempts. POST /faculty/<exam>/retakes/ {student, start_at, end_at, note} lets one student take
+    the examination again in that window, whatever the result of the earlier attempt. The earlier
+    attempt and its marks are kept. DELETE /faculty/retakes/<id>/ withdraws one that is not used yet.
+    """
+    permission_classes = [IsFaculty]
+
+    def post(self, request, pk):
+        exam = get_object_or_404(Exam, pk=pk)
+        if exam.status != 'published':
+            raise ValidationError({'detail': 'Publish the examination before giving a re-attempt.'})
+        student = get_object_or_404(get_user_model(), pk=request.data.get('student'), role='student')
+        times = {}
+        for key in ('start_at', 'end_at'):
+            dt = parse_datetime(str(request.data.get(key, '')))
+            if dt is None:
+                raise ValidationError({key: 'Enter a valid date and time.'})
+            times[key] = dt if timezone.is_aware(dt) else timezone.make_aware(dt)
+        if times['end_at'] <= times['start_at']:
+            raise ValidationError({'end_at': 'The closing time must be after the opening time.'})
+        if times['end_at'] <= timezone.now():
+            raise ValidationError({'end_at': 'The closing time is already in the past.'})
+        if exam.attempts.filter(student=student, status='in_progress').exists():
+            raise ValidationError({'detail': 'This student is taking the examination right now.'})
+        # One pending re-attempt per student and examination: a new one replaces it.
+        ExamRetake.pending(student, exam).delete()
+        retake = ExamRetake.objects.create(exam=exam, student=student, granted_by=request.user,
+                                           note=str(request.data.get('note', '')).strip()[:255], **times)
+        audit(request, 'exam.retake_grant', exam, summary=f'{student.full_name} ({student.roll_number})',
+              start_at=str(retake.start_at), end_at=str(retake.end_at), note=retake.note)
+        return Response(retake_row(retake), status=201)
+
+    def delete(self, request, pk):
+        retake = get_object_or_404(ExamRetake.objects.select_related('exam', 'student'), pk=pk)
+        if retake.attempt_id:
+            raise ValidationError({'detail': 'This re-attempt has already been used.'})
+        audit(request, 'exam.retake_withdraw', retake.exam, summary=f'{retake.student.full_name} ({retake.student.roll_number})')
+        retake.delete()
+        return Response(status=204)
+
+
 # =========================== Student ====================================================
 def _own_attempt(request, pk):
     return get_object_or_404(ExamAttempt.objects.select_related('exam'), pk=pk, student=request.user)
@@ -548,13 +593,23 @@ def _guard(fn):
     return wrapper
 
 
-def student_result(a):
-    """Score summary a student may always see for their own closed attempt."""
-    return {'attempt_id': a.id, 'attempt_no': a.attempt_no, 'status': a.status, 'score': a.score,
-            'total_marks': a.total_marks, 'passed': a.passed, 'evaluated': a.evaluated_at is not None,
+def student_result(a, staff=False):
+    """Summary of a closed attempt. A student sees marks and pass / fail only once faculty have
+    released the results of that examination; until then both are withheld (None)."""
+    released = staff or a.exam.results_released
+    return {'attempt_id': a.id, 'attempt_no': a.attempt_no, 'status': a.status,
+            'released': released, 'score': a.score if released else None,
+            'total_marks': a.total_marks, 'passed': a.passed if released else None,
+            'evaluated': a.evaluated_at is not None,
             'submitted_at': a.submitted_at, 'started_at': a.started_at, 'malpractice': a.malpractice,
             'exam': {'id': a.exam_id, 'title': a.exam.title, 'passing_marks': a.exam.passing_marks,
-                     'allow_review': a.exam.allow_review}}
+                     'allow_review': a.exam.allow_review and a.exam.results_released}}
+
+
+def retake_row(r):
+    return {'id': r.id, 'start_at': r.start_at, 'end_at': r.end_at, 'note': r.note, 'state': r.state(),
+            'attempt_id': r.attempt_id, 'granted_by': r.granted_by.full_name if r.granted_by else '',
+            'created_at': r.created_at}
 
 
 class StudentExamsView(APIView):
@@ -565,13 +620,21 @@ class StudentExamsView(APIView):
         mine = {}
         for a in ExamAttempt.objects.filter(student=request.user).select_related('exam'):
             mine.setdefault(a.exam_id, []).append(a)
+        retakes = {}
+        for r in ExamRetake.pending(request.user).order_by('-start_at'):
+            retakes[r.exam_id] = r                      # the earliest pending one per examination wins
         rows = []
         for exam in Exam.visible_to(request.user).prefetch_related('exam_questions').order_by('start_at'):
             attempts = mine.get(exam.id, [])
             current = next((a for a in attempts if a.status == 'in_progress'), None)
             row = exam_brief(exam)
+            retake = retakes.get(exam.id)
+            retake_open = bool(retake and retake.state() == 'open')
             row.update(attempts_used=len(attempts), in_progress_attempt=current.id if current else None,
-                       can_start=row['phase'] == 'active' and (current is not None or len(attempts) < exam.max_attempts),
+                       can_start=current is not None or retake_open
+                       or (row['phase'] == 'active' and len(attempts) < exam.max_attempts),
+                       retake=({'start_at': retake.start_at, 'end_at': retake.end_at, 'state': retake.state()}
+                               if retake else None),
                        results=[student_result(a) for a in attempts if a.status != 'in_progress'])
             rows.append(row)
         return Response(rows)
@@ -704,11 +767,17 @@ class StudentResultDetailView(APIView):
             return Response({'detail': 'This attempt is still in progress.'}, status=409)
         services.ensure_evaluated(attempt) if attempt.submitted_at < timezone.now() - timedelta(minutes=2) else None
         data = student_result(attempt)
-        data.update(mcq_correct=attempt.mcq_correct, mcq_wrong=attempt.mcq_wrong)
+        released = attempt.exam.results_released
+        review = released and attempt.exam.allow_review
+        data.update(mcq_correct=attempt.mcq_correct if released else None, mcq_wrong=attempt.mcq_wrong if released else None)
         # Correct answers, explanations and per-question marks only once faculty permit review.
-        data['review_available'] = attempt.exam.allow_review
-        items = attempt_review(attempt, reveal=attempt.exam.allow_review)
-        if not attempt.exam.allow_review:
+        data['review_available'] = review
+        items = attempt_review(attempt, reveal=review)
+        if not released:
+            # Results are withheld: only which questions were answered.
+            items = [{'number': i['number'], 'type': i['type'], 'marks': i['marks'], 'answered': i['answered'],
+                      **({'title': i['title']} if i['type'] == 'coding' else {})} for i in items]
+        elif not review:
             # Before review is released: which questions were answered, coding verdicts and any remark
             # faculty left when they marked the code by hand. Nothing else.
             items = [{'number': i['number'], 'type': i['type'], 'marks': i['marks'], 'answered': i['answered'],

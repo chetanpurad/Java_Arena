@@ -130,7 +130,9 @@ class MySubmissionsView(APIView):
     permission_classes = [IsStudent]
 
     def get(self, request):
-        qs = Submission.objects.filter(student=request.user).select_related('question')
+        from exams.services import withheld_submission_ids
+        qs = (Submission.objects.filter(student=request.user).exclude(pk__in=withheld_submission_ids(request.user))
+              .select_related('question'))
         if request.query_params.get('question'):
             qs = qs.filter(question_id=request.query_params['question'])
         if request.query_params.get('status'):
@@ -144,7 +146,9 @@ class SubmissionDetailView(APIView):
     def get(self, request, pk):
         qs = Submission.objects.select_related('question', 'student').prefetch_related('results', 'question__test_cases')
         if not request.user.is_faculty:
-            qs = qs.filter(student=request.user)
+            # Exam code stays out of reach until faculty release that examination's results.
+            from exams.services import withheld_submission_ids
+            qs = qs.filter(student=request.user).exclude(pk__in=withheld_submission_ids(request.user))
         s = get_object_or_404(qs, pk=pk)
         data = submission_detail(s, reveal_hidden=request.user.is_faculty)
         if request.user.is_faculty:

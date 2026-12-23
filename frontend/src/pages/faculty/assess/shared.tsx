@@ -44,6 +44,7 @@ export interface ExamBrief {
   id: number; title: string; instructions: string; semester: number | null; section: string; start_at: string; end_at: string;
   duration_minutes: number; total_marks: string | number; passing_marks: string | number; max_attempts: number;
   negative_marks: string | number; kind: ExamKind; phase: ExamPhase; question_count: number;
+  results_released: boolean;       // students see marks and pass / fail only when this is on
 }
 export interface ExamListRow extends ExamBrief { status: 'draft' | 'published'; attempt_count: number; allow_review: boolean }
 export interface ExamQuestionRef {

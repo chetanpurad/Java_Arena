@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, CheckCircle2, ClipboardCheck, Code2, ListChecks, MinusCircle, Wrench, X, XCircle } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, ClipboardCheck, Code2, Lock, ListChecks, MinusCircle, Wrench, X, XCircle } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn, formatDate, num } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
@@ -20,10 +20,10 @@ interface Item {
   reviewed?: boolean; review_note?: string; auto_fixes?: string[];
 }
 interface Detail {
-  attempt_id: number; attempt_no: number; status: 'submitted' | 'auto_submitted'; score: string; total_marks: string; passed: boolean; malpractice?: boolean;
+  attempt_id: number; attempt_no: number; status: 'submitted' | 'auto_submitted'; released?: boolean; score: string | null; total_marks: string; passed: boolean | null; malpractice?: boolean;
   evaluated: boolean; submitted_at: string | null; started_at: string;
   exam: { id: number; title: string; passing_marks: string; allow_review: boolean };
-  mcq_correct: number; mcq_wrong: number; review_available: boolean; questions: Item[] | null;
+  mcq_correct: number | null; mcq_wrong: number | null; review_available: boolean; questions: Item[] | null;
 }
 
 function Marks({ item }: { item: Item }) {
@@ -45,6 +45,7 @@ function Outcome({ item }: { item: Item }) {
 
 function CodingSummary({ item }: { item: Item }) {
   if (!item.answered) return <p className="text-sm text-dim">You did not submit code for this question.</p>;
+  if (item.submission === undefined) return <p className="text-sm text-dim">Your code is submitted. Its result is shown when your faculty releases the results.</p>;
   if (!item.submission) return <p className="text-sm text-dim">Your code has not been evaluated yet.</p>;
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -136,7 +137,7 @@ export default function ResultDetail() {
     queryKey: ['my-result', attemptId],
     queryFn: () => api.get<Detail>(`/api/exams/results/${attemptId}/`),
     // Coding answers are judged in the background; poll until the score is final.
-    refetchInterval: (q) => (q.state.data && !q.state.data.evaluated ? 4000 : false),
+    refetchInterval: (q) => (q.state.data && !q.state.data.evaluated && q.state.data.released !== false ? 4000 : false),
   });
 
   return (
@@ -147,6 +148,7 @@ export default function ResultDetail() {
           const percent = total ? Math.max(0, (Number(r.score) / total) * 100) : 0;
           const items = r.questions ?? [];
           const answered = items.filter((i) => i.answered).length;
+          const awaited = r.released === false && !r.malpractice;
           return (
             <>
               <PageHeader
@@ -160,17 +162,30 @@ export default function ResultDetail() {
                 </Alert>
               )}
 
-              {!r.evaluated && (
+              {!r.evaluated && !awaited && (
                 <Alert tone="warning" title="Evaluating your coding answers" className="mb-6">
                   Your code is being run against the test cases. The score below updates automatically and may still increase.
                 </Alert>
               )}
 
+              {awaited ? (
+                <Card className="flex flex-wrap items-center gap-6 p-6">
+                  <span className="float grad grid h-16 w-16 shrink-0 place-items-center rounded-2xl text-accent-fg shadow-card"><Lock className="h-7 w-7" /></span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-lg font-semibold">Results awaited</div>
+                    <p className="mt-1 text-sm text-dim">Your examination is submitted and saved. Your marks and result will appear here once your faculty releases them.</p>
+                  </div>
+                  <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm">
+                    <div><dt className="text-xs text-faint">Answered</dt><dd className="tabular mt-0.5 font-semibold">{answered} / {items.length}</dd></div>
+                    <div><dt className="text-xs text-faint">Total marks</dt><dd className="tabular mt-0.5 font-semibold">{num(r.total_marks)}</dd></div>
+                  </dl>
+                </Card>
+              ) : (
               <Card className="flex flex-wrap items-center gap-8 p-6">
                 <ProgressRing value={percent} size={112} stroke={9} />
                 <div>
                   <div className="text-xs font-medium uppercase tracking-wider text-faint">Marks obtained</div>
-                  <div className="tabular mt-1 text-4xl font-semibold tracking-tight">{num(r.score)}<span className="text-xl font-normal text-faint"> / {num(r.total_marks)}</span></div>
+                  <div className="tabular mt-1 text-4xl font-semibold tracking-tight">{num(r.score ?? '0')}<span className="text-xl font-normal text-faint"> / {num(r.total_marks)}</span></div>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     {r.evaluated ? (r.malpractice ? <Badge tone="danger" dot>Malpractice</Badge> : <Badge tone={r.passed ? 'success' : 'danger'} dot>{r.passed ? 'Pass' : 'Fail'}</Badge>) : <Badge tone="warning" dot>Evaluating</Badge>}
                     <span className="text-xs text-dim">Passing marks: {num(r.exam.passing_marks)}</span>
@@ -183,8 +198,9 @@ export default function ResultDetail() {
                   <div><dt className="text-xs text-faint">Started</dt><dd className="mt-0.5 font-medium">{formatDate(r.started_at)}</dd></div>
                 </dl>
               </Card>
+              )}
 
-              {!r.review_available && (
+              {!r.review_available && !awaited && (
                 <Alert tone="info" title="Answer review has not been released" className="mt-6">
                   Your faculty has not yet permitted review of correct answers and explanations for this examination. You can see which questions you answered and the status of your coding submissions.
                 </Alert>
@@ -192,7 +208,7 @@ export default function ResultDetail() {
 
               <div className="mt-6">
                 <CardHeader className="border-b-0 px-0 pt-0" title={r.review_available ? 'Question-wise review' : 'Your responses'}
-                  description={r.review_available ? 'Your answers, the correct answers and marks awarded.' : 'Marks per question are shown once the review is released.'} />
+                  description={r.review_available ? 'Your answers, the correct answers and marks awarded.' : awaited ? 'The questions you answered. Marks are shown once results are released.' : 'Marks per question are shown once the review is released.'} />
                 {items.length === 0
                   ? <Card><EmptyState icon={ListChecks} title="No questions to show" /></Card>
                   : <div className="space-y-4">{items.map((item) => <QuestionCard key={item.number} item={item} review={r.review_available} />)}</div>}

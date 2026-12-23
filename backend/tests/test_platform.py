@@ -64,7 +64,8 @@ class Base(TestCase):
     def exam(self, **kw):
         now = timezone.now()
         defaults = dict(title='IA1', start_at=now - timedelta(minutes=5), end_at=now + timedelta(hours=2),
-                        duration_minutes=30, status='published', passing_marks=2, negative_marks=Decimal('0.5'))
+                        duration_minutes=30, status='published', passing_marks=2, negative_marks=Decimal('0.5'),
+                        results_released=True)
         defaults.update(kw)
         exam = Exam.objects.create(**defaults)
         self.eq_mcq = ExamQuestion.objects.create(exam=exam, mcq=self.mcq, marks=2, order=0)
@@ -553,6 +554,74 @@ class ExamTests(Base):
         item = f.get(f'/api/exams/faculty/attempts/{attempt_id}/').json()['questions'][1]
         self.assertEqual((item['analysis']['state'], len(item['analysis']['fixes'])), ('repaired', 2))
         self.assertEqual(len(c.get(f'/api/exams/results/{attempt_id}/').json()['questions'][1]['auto_fixes']), 2)
+
+    def test_results_stay_hidden_until_faculty_release_them(self):
+        exam = self.exam(results_released=False, allow_review=True)
+        c, f = self.client_for(self.student), self.client_for(self.faculty)
+        attempt_id = c.post(f'/api/exams/{exam.id}/start/').json()['attempt_id']
+        c.put(f'/api/exams/attempts/{attempt_id}/answers/{self.eq_mcq.id}/', {'selected_options': [self.right.id]}, format='json')
+        c.put(f'/api/exams/attempts/{attempt_id}/answers/{self.eq_code.id}/', {'code': 'class Main{}'}, format='json')
+        done = c.post(f'/api/exams/attempts/{attempt_id}/submit/').json()['result']
+        self.assertEqual((done['released'], done['score'], done['passed']), (False, None, None))
+        with fake_runner({'1 2': '3', '2 2': '4', 'SECRET-IN': 'SECRET-OUT'}):
+            services.evaluate_coding(ExamAttempt.objects.get(pk=attempt_id))
+        sub_id = ExamAttempt.objects.get(pk=attempt_id).answers.get(exam_question=self.eq_code).submission_id
+
+        def student_view():
+            return json.dumps([c.get(url).json() for url in (
+                '/api/exams/', '/api/exams/results/', f'/api/exams/results/{attempt_id}/', f'/api/exams/attempts/{attempt_id}/',
+                '/api/analytics/student/dashboard/', '/api/submissions/mine/')])
+
+        hidden = student_view()
+        for leak in ('"score": 12', '"passed": true', 'Accepted', '"is_correct"', 'SECRET-EXPLANATION', '"awarded_marks"', '"mcq_correct": 1'):
+            self.assertNotIn(leak, hidden)
+        self.assertEqual(c.get(f'/api/submissions/{sub_id}/').status_code, 404)
+        self.assertIsNone(c.get('/api/analytics/student/dashboard/').json()['exam_average_percent'])
+        # Faculty always see the marks.
+        row = f.get(f'/api/exams/faculty/{exam.id}/results/').json()['attempts'][0]
+        self.assertEqual((Decimal(str(row['score'])), row['passed']), (Decimal('12'), True))
+        self.assertEqual(c.patch(f'/api/exams/faculty/{exam.id}/', {'results_released': True}, format='json').status_code, 403)
+
+        self.assertEqual(f.patch(f'/api/exams/faculty/{exam.id}/', {'results_released': True}, format='json').status_code, 200)
+        shown = c.get(f'/api/exams/results/{attempt_id}/').json()
+        self.assertEqual((shown['released'], Decimal(str(shown['score'])), shown['passed'], shown['review_available']), (True, Decimal('12'), True, True))
+        self.assertEqual(c.get(f'/api/submissions/{sub_id}/').status_code, 200)
+
+    def test_faculty_can_give_a_re_attempt_in_its_own_window(self):
+        now = timezone.now()
+        exam = self.exam(start_at=now - timedelta(days=3), end_at=now - timedelta(days=2))     # the examination is over
+        ExamAttempt.objects.create(exam=exam, student=self.student, attempt_no=1, status='submitted', submitted_at=now - timedelta(days=2),
+                                   deadline_at=now - timedelta(days=2), question_order=[self.eq_mcq.id, self.eq_code.id], score=1, total_marks=12)
+        c, f = self.client_for(self.student), self.client_for(self.faculty)
+        self.assertEqual(c.post(f'/api/exams/{exam.id}/start/').status_code, 403)
+        url = f'/api/exams/faculty/{exam.id}/retakes/'
+        body = {'student': self.student.id, 'start_at': (now + timedelta(hours=1)).isoformat(), 'end_at': (now + timedelta(hours=3)).isoformat()}
+        self.assertEqual(c.post(url, body, format='json').status_code, 403)                     # students cannot grant themselves one
+        self.assertEqual(f.post(url, {**body, 'end_at': body['start_at']}, format='json').status_code, 400)
+        self.assertEqual(f.post(url, {**body, 'start_at': (now - timedelta(days=2)).isoformat(), 'end_at': (now - timedelta(days=1)).isoformat()}, format='json').status_code, 400)
+        scheduled = f.post(url, body, format='json').json()
+        self.assertEqual(scheduled['state'], 'scheduled')
+        listing = next(e for e in c.get('/api/exams/').json() if e['id'] == exam.id)
+        self.assertEqual((listing['can_start'], listing['retake']['state']), (False, 'scheduled'))
+        self.assertEqual(c.post(f'/api/exams/{exam.id}/start/').status_code, 403)             # not before its opening time
+
+        # A new permission replaces the pending one; this one is open now and closes in 10 minutes.
+        opened = f.post(url, {**body, 'start_at': (now - timedelta(minutes=1)).isoformat(), 'end_at': (now + timedelta(minutes=10)).isoformat()}, format='json').json()
+        self.assertEqual(opened['state'], 'open')
+        self.assertTrue(next(e for e in c.get('/api/exams/').json() if e['id'] == exam.id)['can_start'])
+        self.assertEqual(self.client_for(self.other).post(f'/api/exams/{exam.id}/start/').status_code, 403)   # only the named student
+        self.assertTrue(any(e['id'] == exam.id for e in c.get('/api/analytics/student/dashboard/').json()['available_exams']))
+        second = c.post(f'/api/exams/{exam.id}/start/')
+        self.assertEqual(second.status_code, 201)
+        attempt = ExamAttempt.objects.get(pk=second.json()['attempt_id'])
+        self.assertEqual(attempt.attempt_no, 2)
+        self.assertLessEqual(attempt.deadline_at, now + timedelta(minutes=10, seconds=5))       # ends with the re-attempt window
+        self.assertEqual(ExamAttempt.objects.filter(exam=exam, student=self.student).count(), 2)  # the first attempt is kept
+        self.assertEqual(f.delete(f'/api/exams/faculty/retakes/{opened["id"]}/').status_code, 400)  # used: cannot be withdrawn
+        c.post(f'/api/exams/attempts/{attempt.id}/submit/')
+        self.assertEqual(c.post(f'/api/exams/{exam.id}/start/').status_code, 403)             # one permission, one attempt
+        detail = f.get(f'/api/exams/faculty/attempts/{attempt.id}/').json()
+        self.assertEqual([r['state'] for r in detail['retakes']], ['used'])
 
     def test_server_enforces_the_deadline(self):
         exam = self.exam()

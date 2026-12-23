@@ -13,7 +13,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlignLeft, ArrowLeft, ArrowRight, CheckCircle2, Cloud, CloudOff, Flag, LayoutGrid, Loader2, Maximize, Play, Send, ShieldAlert,
-  Timer, WifiOff, X,
+  Lock, Timer, WifiOff, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/lib/api';
@@ -38,7 +38,7 @@ interface Question {
   coding?: ProblemDetail;
 }
 interface Result {
-  attempt_id: number; status: string; score: string; total_marks: string; passed: boolean; evaluated: boolean; submitted_at: string; malpractice?: boolean;
+  attempt_id: number; status: string; released?: boolean; score: string | null; total_marks: string; passed: boolean | null; evaluated: boolean; submitted_at: string; malpractice?: boolean;
   exam: { id: number; title: string; passing_marks: string; allow_review: boolean };
 }
 interface AttemptState {
@@ -58,9 +58,10 @@ function Finished({ attemptId, initial }: { attemptId: string; initial: Result }
   const poll = useQuery({
     queryKey: ['attempt-result', attemptId], initialData: initial,
     queryFn: async () => (await api.get<AttemptState>(`/api/exams/attempts/${attemptId}/`)).result ?? initial,
-    refetchInterval: (q) => (q.state.data?.evaluated ? false : 4000),
+    refetchInterval: (q) => (q.state.data?.evaluated || q.state.data?.released === false ? false : 4000),
   });
   const r = poll.data;
+  const awaited = r.released === false && !r.malpractice;
   useEffect(() => { exitFullscreen(); }, []);
   return (
     <div className="grid min-h-screen place-items-center bg-bg p-4">
@@ -77,8 +78,14 @@ function Finished({ attemptId, initial }: { attemptId: string; initial: Result }
           </div>
         ) : r.status === 'auto_submitted' && <p className="mt-2 text-xs text-faint">Time ran out, so your saved answers were submitted automatically.</p>}
         <div className="mt-6 rounded-lg border bg-subtle/60 p-5">
-          {r.evaluated ? (<>
-            <div className="tabular text-3xl font-semibold">{num(r.score)}<span className="text-lg font-normal text-faint"> / {num(r.total_marks)}</span></div>
+          {awaited ? (
+            <div className="flex flex-col items-center gap-2 text-sm text-dim">
+              <Lock className="h-5 w-5 text-accent-text" />
+              <span className="font-semibold text-fg">Your answers are safely submitted</span>
+              <span>Marks and result will be shown here once your faculty releases them.</span>
+            </div>
+          ) : r.evaluated ? (<>
+            <div className="tabular text-3xl font-semibold">{num(r.score ?? '0')}<span className="text-lg font-normal text-faint"> / {num(r.total_marks)}</span></div>
             <div className="mt-2">{r.malpractice ? <Badge tone="danger" dot>Malpractice - zero marks</Badge>
               : <Badge tone={r.passed ? 'success' : 'danger'} dot>{r.passed ? 'Passed' : 'Not passed'}</Badge>}</div>
             <p className="mt-2 text-xs text-faint">Passing marks: {num(r.exam.passing_marks)}</p>

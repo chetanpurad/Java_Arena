@@ -14,6 +14,7 @@ import { scorePercent } from './assess/exam-shared';
 
 import MalpracticeCard, { type Violation } from './assess/Malpractice';
 import CodeReview, { type ReviewFields } from './assess/CodeReview';
+import RetakeCard, { type Retake } from './assess/Retake';
 interface ReviewItem extends ReviewFields {
   number: number; type: 'mcq' | 'coding'; marks: string; awarded_marks: string; answered: boolean; is_correct: boolean | null;
   statement?: string; code_snippet?: string; selected_options?: number[]; options?: { id: number; text: string; is_correct: boolean }[]; explanation?: string;
@@ -23,7 +24,7 @@ interface ReviewItem extends ReviewFields {
 interface AttemptData {
   attempt_id: number; attempt_no: number; status: 'submitted' | 'auto_submitted' | 'in_progress'; score: string; total_marks: string; passed: boolean;
   evaluated: boolean; mcq_correct: number; mcq_wrong: number; tab_switch_count: number; started_at: string; submitted_at: string | null;
-  malpractice: boolean; malpractice_note: string; violations: Violation[]; max_violations: number;
+  malpractice: boolean; malpractice_note: string; violations: Violation[]; max_violations: number; retakes: Retake[];
   exam: { id: number; title: string; passing_marks: string };
   student: { id: number; full_name: string; usn: string | null };
   questions: ReviewItem[];
@@ -145,6 +146,10 @@ export default function AttemptDetail() {
 
               <MalpracticeCard attemptId={a.attempt_id} malpractice={a.malpractice} note={a.malpractice_note} violations={a.violations}
                 count={a.tab_switch_count} limit={a.max_violations} />
+
+              {a.status !== 'in_progress' && (
+                <RetakeCard attemptId={a.attempt_id} examId={a.exam.id} studentId={a.student.id} studentName={a.student.full_name} retakes={a.retakes ?? []} />
+              )}
 
               {a.questions.length === 0 ? <Card><EmptyState title="This examination has no questions" /></Card> : (
                 <div className="space-y-5">
