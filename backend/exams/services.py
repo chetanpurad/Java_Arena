@@ -110,30 +110,110 @@ def _total(attempt, evaluated=False):
     attempt.save(update_fields=fields)
 
 
+RULES = 2                         # version of the automatic marking rules below
+NEAR_CREDIT = Decimal('0.8')      # share of a test's marks when only capital letters / spacing differ
+SLIP_PENALTY = Decimal('0.1')     # share of the question's marks taken off for each small slip corrected
+MAX_SLIPS = 3                     # more than this is not a "small mistake": faculty read the code instead
+
+
+def _loose(text):
+    """Output with capital letters and spacing ignored."""
+    return ' '.join((text or '').lower().split())
+
+
+def _is_near(verdict, stdout, expected):
+    return verdict == 'Wrong Answer' and bool(_loose(stdout)) and _loose(stdout) == _loose(expected)
+
+
+def _marks(full, passed, near, total, slips=0):
+    if not total:
+        return Decimal('0.00')
+    share = (Decimal(passed) + NEAR_CREDIT * near) / Decimal(total)
+    factor = max(Decimal('0'), Decimal('1') - SLIP_PENALTY * slips)
+    return (full * share * factor).quantize(TWO, rounding=ROUND_HALF_UP)
+
+
+def _repair_and_judge(question, code, compile_output):
+    """
+    The program does not compile. Correct up to MAX_SLIPS small slips, one at a time, and judge
+    the corrected program. Returns (fixes, result); result is None when it still does not compile.
+    """
+    from . import repair
+    fixes, result = [], None
+    for _ in range(MAX_SLIPS):
+        step = repair.suggest(code, compile_output)
+        if not step:
+            return fixes, None
+        code = step[0]
+        fixes.append(step[1])
+        result = judge.judge_question(question, code, include_hidden=True)
+        if result.verdict != 'Compilation Error':
+            return fixes, result
+        compile_output = result.compile_output
+    return fixes, None
+
+
+def _auto_mark(ans, eq, result=None):
+    """
+    Automatic marks for one coding answer, written to ans.auto_marks / ans.auto_detail.
+      - marks in proportion to the test cases passed;
+      - a test whose output is right apart from capitals or spacing earns NEAR_CREDIT of its share;
+      - a program that fails to compile only because of small slips is corrected, tested, and
+        marked with SLIP_PENALTY taken off per slip.
+    `result` is the fresh JudgeResult, or None to re-mark an answer judged earlier.
+    """
+    sub = ans.submission
+    detail = {'rules': RULES, 'fixes': [], 'repaired': False}
+    if (result.verdict if result else sub.status) == 'Compilation Error':
+        fixes, fixed = _repair_and_judge(eq.coding, ans.code, result.compile_output if result else sub.result_detail)
+        detail['fixes'] = fixes
+        if fixed is None:
+            ans.auto_marks, ans.auto_detail = Decimal('0.00'), detail
+            return
+        near = sum(1 for c in fixed.cases if _is_near(c.verdict, c.stdout, c.expected))
+        detail.update(repaired=True, passed=fixed.passed, near=near, total=fixed.total, verdict=fixed.verdict)
+        ans.auto_marks, ans.auto_detail = _marks(eq.marks, fixed.passed, near, fixed.total, len(fixes)), detail
+        return
+    if result:
+        passed, total = result.passed, result.total
+        near = sum(1 for c in result.cases if _is_near(c.verdict, c.stdout, c.expected))
+    else:
+        passed, total = sub.passed_count, sub.total_count
+        near = sum(1 for r in sub.results.select_related('test_case')
+                   if _is_near(r.verdict, r.stdout, r.test_case.expected_output if r.test_case else eq.coding.sample_output))
+    detail.update(passed=passed, near=near, total=total)
+    ans.auto_marks, ans.auto_detail = _marks(eq.marks, passed, near, total), detail
+
+
 def evaluate_coding(attempt):
-    """Judge every coding answer. Automatic marks = marks x (passed test cases / total)."""
+    """Judge every coding answer and give it automatic marks (see _auto_mark for the rules)."""
     eqs = (attempt.exam.exam_questions.filter(coding__isnull=False)
            .select_related('coding').prefetch_related('coding__test_cases', 'coding__code_templates'))
-    answers = {a.exam_question_id: a for a in attempt.answers.all()}
+    answers = {a.exam_question_id: a for a in attempt.answers.select_related('submission')}
     complete = True
     for eq in eqs:
         ans = answers.get(eq.id)
-        if not ans or not ans.code.strip() or ans.submission_id:
+        if not ans or not ans.code.strip():
             continue
+        if ans.submission_id and (ans.auto_detail or {}).get('rules') == RULES:
+            continue                                   # already judged and marked under the current rules
         try:
-            result = judge.judge_question(eq.coding, ans.code, include_hidden=True)
+            if ans.submission_id:
+                _auto_mark(ans, eq)                    # judged before these rules existed: mark it again
+            else:
+                result = judge.judge_question(eq.coding, ans.code, include_hidden=True)
+                ans.submission = judge.store_submission(attempt.student, eq.coding, ans.code, result, kind='exam')
+                ans.is_correct = result.verdict == 'Accepted'
+                _auto_mark(ans, eq, result)
         except judge.RunnerUnavailable:
             log.error('Runner unavailable while evaluating attempt %s', attempt.pk)
             complete = False
+            if ans.submission_id:                      # keep what was judged; the small-slip check runs next time
+                ans.save(update_fields=['submission', 'is_correct'])
             continue
-        sub = judge.store_submission(attempt.student, eq.coding, ans.code, result, kind='exam')
-        ratio = Decimal(result.passed) / Decimal(result.total) if result.total else Decimal('0')
-        ans.submission = sub
-        ans.is_correct = result.verdict == 'Accepted'
-        ans.auto_marks = (eq.marks * ratio).quantize(TWO, rounding=ROUND_HALF_UP)
         # Marks given by faculty on review are never overwritten by the automatic check.
         ans.awarded_marks = ans.auto_marks if ans.manual_marks is None else ans.manual_marks
-        ans.save(update_fields=['submission', 'is_correct', 'auto_marks', 'awarded_marks'])
+        ans.save(update_fields=['submission', 'is_correct', 'auto_marks', 'auto_detail', 'awarded_marks'])
     _total(attempt, evaluated=complete)
     return complete
 
@@ -202,14 +282,6 @@ def record_violation(attempt, kind, ip=None):
     return count, exam.max_violations, terminated
 
 
-NEAR_CREDIT = Decimal('0.8')     # suggested share of a test's marks when only capitals/spacing differ
-
-
-def _loose(text):
-    """Output with capital letters and spacing ignored."""
-    return ' '.join((text or '').lower().split())
-
-
 def _first_compile_error(output):
     for line in (output or '').splitlines():
         if 'error:' in line:
@@ -219,8 +291,8 @@ def _first_compile_error(output):
 
 def analyse_answer(ans, eq):
     """
-    What the automatic check found in one coding answer, in words faculty can act on, with a
-    suggested mark. It is a suggestion only: marks change when faculty save a review.
+    What the automatic check found in one coding answer and how its automatic marks were
+    reached, in words faculty can act on.
     """
     full = eq.marks
     out = {'state': 'empty', 'passed': 0, 'total': 0, 'near': 0, 'compile_error': '', 'error_count': 0,
@@ -235,17 +307,33 @@ def analyse_answer(ans, eq):
         out['points'].append('The code has not been checked yet. Use "Re-evaluate" at the top of this page.')
         return out
     out['total'] = sub.total_count
+    detail = ans.auto_detail or {}
+    out['fixes'] = detail.get('fixes', [])
     if sub.status == 'Compilation Error':
-        out['state'] = 'compile_error'
         out['compile_error'] = _first_compile_error(sub.result_detail)
         out['compile_output'] = sub.result_detail[:4000]
         count = sub.result_detail.count('error:')
         out['error_count'] = count
+        if detail.get('repaired'):
+            n = len(out['fixes'])
+            out.update(state='repaired', passed=detail.get('passed', 0), near=detail.get('near', 0),
+                       total=detail.get('total', 0), suggested_marks=ans.auto_marks)
+            out['points'].append('As written, the program does not compile.')
+            out['points'].append(
+                f'{n} small mistake{"" if n == 1 else "s"} {"was" if n == 1 else "were"} corrected automatically '
+                f'to test the logic: {"; ".join(out["fixes"])}.')
+            out['points'].append(
+                f'With {"that correction" if n == 1 else "those corrections"} it passed {out["passed"]} of {out["total"]} test cases'
+                + (f', and {out["near"]} more differed only in capital letters or spacing' if out['near'] else '') + '.')
+            out['points'].append(
+                f'Automatic marks: the marks for those test cases, less {int(SLIP_PENALTY * 100)}% of the question for each small mistake.')
+            return out
+        out['state'] = 'compile_error'
         out['suggested_marks'] = None
         out['points'].append(
-            'The program does not compile, so no test could run and the automatic mark is 0.'
-            + (f' There {"is" if count == 1 else "are"} only {count} compiler error{"" if count == 1 else "s"}, '
-               'which often means a small slip (a missing semicolon, a wrong capital letter, a misspelt name).'
+            'The program does not compile and the mistake is not one the system can safely correct, '
+            'so no test could run and the automatic mark is 0.'
+            + (f' There {"is" if count == 1 else "are"} only {count} compiler error{"" if count == 1 else "s"}.'
                if 0 < count <= 2 else f' The compiler reported {count} errors.' if count else ''))
         out['points'].append('Read the code and give marks for the logic that is correct.')
         return out
@@ -254,7 +342,7 @@ def analyse_answer(ans, eq):
     for r in sub.results.select_related('test_case'):
         expected = r.test_case.expected_output if r.test_case else sample_expected
         kind = 'pass' if r.verdict == 'Accepted' else 'fail'
-        if r.verdict == 'Wrong Answer' and _loose(r.stdout) and _loose(r.stdout) == _loose(expected):
+        if _is_near(r.verdict, r.stdout, expected):
             kind = 'near'
             near += 1
         out['cases'].append({'index': r.index, 'verdict': r.verdict, 'kind': kind, 'is_hidden': r.is_hidden,
@@ -262,9 +350,7 @@ def analyse_answer(ans, eq):
                              'expected': expected, 'stdout': r.stdout, 'stderr': r.stderr[:600]})
     passed, total = sub.passed_count, sub.total_count
     out.update(passed=passed, near=near, state='accepted' if sub.status == 'Accepted' else 'partial')
-    if total:
-        share = (Decimal(passed) + NEAR_CREDIT * near) / Decimal(total)
-        out['suggested_marks'] = (full * share).quantize(TWO, rounding=ROUND_HALF_UP)
+    out['suggested_marks'] = _marks(full, passed, near, total)
     if sub.status == 'Accepted':
         out['points'].append('All test cases passed.')
         return out
@@ -272,7 +358,7 @@ def analyse_answer(ans, eq):
     if near:
         out['points'].append(
             f'{near} more test case{"" if near == 1 else "s"} printed the right answer but with different capital letters '
-            'or spacing. The logic is correct; only the exact text is off.')
+            f'or spacing. The logic is correct, so each of these earns {int(NEAR_CREDIT * 100)}% of its share automatically.')
     other = total - passed - near
     slow = sum(1 for c in out['cases'] if c['verdict'] == 'Time Limit Exceeded')
     crashed = sum(1 for c in out['cases'] if c['verdict'] == 'Runtime Error')

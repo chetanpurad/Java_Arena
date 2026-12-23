@@ -219,6 +219,8 @@ class StudentAnswer(models.Model):
                                    related_name='+')
     # Marks from the automatic check (test cases passed). Kept so a faculty review can be undone.
     auto_marks = models.DecimalField(max_digits=6, decimal_places=2, default=0)
+    # How the automatic marks were reached: small slips corrected to test the logic, tests passed, near misses.
+    auto_detail = models.JSONField(default=dict, blank=True)
     # Faculty review of a coding answer: when set, these marks replace the automatic ones.
     manual_marks = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
     review_note = models.CharField(max_length=300, blank=True, default='')

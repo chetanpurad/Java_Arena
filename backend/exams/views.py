@@ -436,6 +436,8 @@ def attempt_review(attempt, reveal, faculty=False):
             # Marks given by faculty after reading the code (shown to the student with the remark).
             item['reviewed'] = bool(ans and ans.manual_marks is not None)
             item['review_note'] = ans.review_note if ans else ''
+            # Small slips the system corrected to test the logic (the student's own code, so safe to show).
+            item['auto_fixes'] = (ans.auto_detail or {}).get('fixes', []) if ans and (ans.auto_detail or {}).get('repaired') else []
             if faculty:
                 item['answer_id'] = ans.id if ans else None
                 item['auto_marks'] = ans.auto_marks if ans else Decimal('0')
@@ -711,7 +713,7 @@ class StudentResultDetailView(APIView):
             # faculty left when they marked the code by hand. Nothing else.
             items = [{'number': i['number'], 'type': i['type'], 'marks': i['marks'], 'answered': i['answered'],
                       **({'title': i['title'], 'submission': i['submission'], 'reviewed': i['reviewed'],
-                         'review_note': i['review_note']} if i['type'] == 'coding' else {})}
+                         'review_note': i['review_note'], 'auto_fixes': i['auto_fixes']} if i['type'] == 'coding' else {})}
                      for i in items]
         data['questions'] = items
         return Response(data)

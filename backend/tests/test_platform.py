@@ -473,14 +473,14 @@ class ExamTests(Base):
         with fake_runner({'1 2': '3', '2 2': ' 4 ', 'SECRET-IN': 'secret-out'}):
             services.evaluate_coding(attempt)
         attempt.refresh_from_db()
-        self.assertEqual(attempt.score, Decimal('3.33'))          # 1 of 3 test cases
+        self.assertEqual(attempt.score, Decimal('8.67'))          # 10 x (1 passed + 0.8 x 2 near misses) / 3
 
         row = f.get(f'/api/exams/faculty/{exam.id}/results/').json()['attempts'][0]
         self.assertEqual(row['needs_review'], 1)
         item = f.get(f'/api/exams/faculty/attempts/{attempt_id}/').json()['questions'][1]
         analysis = item['analysis']
         self.assertEqual((analysis['state'], analysis['passed'], analysis['near']), ('partial', 1, 2))
-        self.assertEqual(Decimal(str(analysis['suggested_marks'])), Decimal('8.67'))   # 10 x (1 + 0.8 x 2) / 3
+        self.assertEqual(Decimal(str(item['auto_marks'])), Decimal('8.67'))
         url = f'/api/exams/faculty/answers/{item["answer_id"]}/marks/'
 
         self.assertEqual(c.patch(url, {'marks': 10}, format='json').status_code, 403)          # students cannot mark
@@ -501,7 +501,7 @@ class ExamTests(Base):
         self.assertNotIn('SECRET-OUT', json.dumps(seen))
 
         undone = f.patch(url, {'marks': None}, format='json').json()
-        self.assertEqual((Decimal(str(undone['score'])), undone['reviewed']), (Decimal('3.33'), False))
+        self.assertEqual((Decimal(str(undone['score'])), undone['reviewed']), (Decimal('8.67'), False))
 
         # A compile error scores 0 automatically and is flagged for a human to read.
         other = self.client_for(self.other)
@@ -515,6 +515,44 @@ class ExamTests(Base):
         # Marks given to an attempt booked for malpractice never raise its total above zero.
         f.patch(f'/api/exams/faculty/attempts/{second}/', {'malpractice': True, 'note': 'phone'}, format='json')
         self.assertEqual(Decimal(str(f.patch(f'/api/exams/faculty/answers/{broken["answer_id"]}/marks/', {'marks': 6}, format='json').json()['score'])), Decimal('0'))
+
+    def test_small_slips_are_corrected_and_marked_with_a_deduction(self):
+        from exams import repair
+        broken = 'public class Main {\n    public static void main(String[] a) {\n        int s = 3\n        system.out.println(s);\n    }\n}\n'
+        errors = {
+            "int s = 3\n": "Main.java:3: error: ';' expected\n        int s = 3\n                 ^\n1 error\n",
+            "system.out": "Main.java:4: error: package system does not exist\n        system.out.println(s);\n              ^\n1 error\n",
+        }
+        step = repair.suggest(broken, errors["int s = 3\n"])
+        self.assertEqual(step[1], "added a missing ';' on line 3")
+        self.assertIn('int s = 3;', step[0])
+        self.assertIsNone(repair.suggest(broken, 'Main.java:3: error: incompatible types: String cannot be converted to int\n        int s = 3\n        ^\n'))
+        self.assertIsNone(repair.suggest('String s = "Public";', 'Main.java:1: error: not a statement\nString s = "Public";\n^\n'))   # text inside quotes is never touched
+
+        def run(source, stdins, *a, **k):          # a stand-in compiler: complains until both slips are gone
+            for marker, message in errors.items():
+                if marker in source:
+                    return {'compile': {'ok': False, 'output': message}, 'runs': []}
+            return {'compile': {'ok': True, 'output': ''}, 'runs': [
+                {'stdout': {'1 2': '3', '2 2': '4', 'SECRET-IN': 'SECRET-OUT'}[s], 'stderr': '', 'exit_code': 0, 'time_ms': 40,
+                 'memory_kb': 30000, 'timed_out': False, 'oom': False, 'output_truncated': False} for s in stdins]}
+
+        exam = self.exam(allow_review=True)
+        CodeTemplate.objects.filter(question=self.problem).update(driver_code='')
+        c, f = self.client_for(self.student), self.client_for(self.faculty)
+        attempt_id = c.post(f'/api/exams/{exam.id}/start/').json()['attempt_id']
+        c.put(f'/api/exams/attempts/{attempt_id}/answers/{self.eq_code.id}/', {'code': broken}, format='json')
+        c.post(f'/api/exams/attempts/{attempt_id}/submit/')
+        with mock.patch('submissions.judge.execute', side_effect=run):
+            services.evaluate_coding(ExamAttempt.objects.get(pk=attempt_id))
+        attempt = ExamAttempt.objects.get(pk=attempt_id)
+        self.assertEqual(attempt.score, Decimal('8.00'))          # all tests pass after 2 slips: 10 less 2 x 10%
+        answer = attempt.answers.get(exam_question=self.eq_code)
+        self.assertEqual(answer.code, broken)                     # the student's own code is never changed
+        self.assertEqual(answer.submission.status, 'Compilation Error')
+        item = f.get(f'/api/exams/faculty/attempts/{attempt_id}/').json()['questions'][1]
+        self.assertEqual((item['analysis']['state'], len(item['analysis']['fixes'])), ('repaired', 2))
+        self.assertEqual(len(c.get(f'/api/exams/results/{attempt_id}/').json()['questions'][1]['auto_fixes']), 2)
 
     def test_server_enforces_the_deadline(self):
         exam = self.exam()

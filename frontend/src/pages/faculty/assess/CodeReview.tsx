@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CaseSensitive, Check, ChevronDown, CircleAlert, ClipboardCheck, RotateCcw, Sparkles, X } from 'lucide-react';
+import { CaseSensitive, Check, ChevronDown, CircleAlert, ClipboardCheck, RotateCcw, Sparkles, Wrench, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/lib/api';
 import { cn, formatDate, num } from '@/lib/utils';
@@ -12,7 +12,7 @@ export interface CaseCheck {
   input: string; expected: string; stdout: string; stderr: string;
 }
 export interface Analysis {
-  state: 'empty' | 'pending' | 'compile_error' | 'accepted' | 'partial';
+  state: 'empty' | 'pending' | 'compile_error' | 'repaired' | 'accepted' | 'partial'; fixes?: string[];
   passed: number; total: number; near: number; compile_error: string; compile_output?: string; error_count: number;
   suggested_marks: string | number | null; points: string[]; cases: CaseCheck[];
 }
@@ -86,13 +86,13 @@ export default function CodeReview({ attemptId, marks, awarded, q, locked }: {
     <div className="space-y-4">
       <div className={cn('rounded-xl border px-4 py-3', stateTone)}>
         <div className="flex items-center gap-2 text-sm font-semibold">
-          <CircleAlert className="h-4 w-4" />What the automatic check found
+          {a.state === 'repaired' ? <Wrench className="h-4 w-4" /> : <CircleAlert className="h-4 w-4" />}{a.state === 'repaired' ? 'Small mistakes corrected, logic tested' : 'What the automatic check found'}
           <span className="tabular ml-auto text-[0.8125rem] font-medium text-dim">Automatic marks: {num(q.auto_marks ?? '0')} / {num(marks)}</span>
         </div>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6">
           {a.points.map((p) => <li key={p}>{p}</li>)}
         </ul>
-        {a.state === 'compile_error' && a.compile_error && (
+        {(a.state === 'compile_error' || a.state === 'repaired') && a.compile_error && (
           <div className="mt-3">
             <div className="rounded-md bg-editor px-3 py-2 font-mono text-xs leading-5 text-danger">{a.compile_error}</div>
             {a.compile_output && (

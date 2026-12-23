@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, CheckCircle2, ClipboardCheck, Code2, ListChecks, MinusCircle, X, XCircle } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, ClipboardCheck, Code2, ListChecks, MinusCircle, Wrench, X, XCircle } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn, formatDate, num } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
@@ -17,7 +17,7 @@ interface Item {
   options?: { id: number; text: string; is_correct?: boolean }[]; explanation?: string;
   // Coding:
   title?: string; problem_id?: number; code?: string; submission?: SubmissionRef | null;
-  reviewed?: boolean; review_note?: string;
+  reviewed?: boolean; review_note?: string; auto_fixes?: string[];
 }
 interface Detail {
   attempt_id: number; attempt_no: number; status: 'submitted' | 'auto_submitted'; score: string; total_marks: string; passed: boolean; malpractice?: boolean;
@@ -102,6 +102,16 @@ function QuestionCard({ item, review }: { item: Item; review: boolean }) {
           <>
             <div className="flex items-center gap-2 text-sm font-medium"><Code2 className="h-4 w-4 text-dim" />{item.title}</div>
             <CodingSummary item={item} />
+            {item.auto_fixes && item.auto_fixes.length > 0 && (
+              <div className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning-soft/60 px-4 py-3">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-warning text-[#2a1400]"><Wrench className="h-4 w-4" /></span>
+                <div className="min-w-0 text-sm">
+                  <div className="font-semibold">Your code did not compile, but the mistake was small, so your logic was still tested</div>
+                  <ul className="mt-1 list-disc pl-5 text-dim">{item.auto_fixes.map((f) => <li key={f}>Corrected for testing: {f}</li>)}</ul>
+                  <p className="mt-1 text-dim">A few marks are taken off for each small mistake. Check your semicolons and capital letters next time.</p>
+                </div>
+              </div>
+            )}
             {item.reviewed && (
               <div className="pop flex items-start gap-3 rounded-xl border border-accent/30 bg-accent-soft/50 px-4 py-3">
                 <span className="grad grid h-8 w-8 shrink-0 place-items-center rounded-full text-accent-fg"><ClipboardCheck className="h-4 w-4" /></span>
