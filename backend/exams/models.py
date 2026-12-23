@@ -217,6 +217,14 @@ class StudentAnswer(models.Model):
     awarded_marks = models.DecimalField(max_digits=6, decimal_places=2, default=0)
     submission = models.ForeignKey('submissions.Submission', null=True, blank=True, on_delete=models.SET_NULL,
                                    related_name='+')
+    # Marks from the automatic check (test cases passed). Kept so a faculty review can be undone.
+    auto_marks = models.DecimalField(max_digits=6, decimal_places=2, default=0)
+    # Faculty review of a coding answer: when set, these marks replace the automatic ones.
+    manual_marks = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    review_note = models.CharField(max_length=300, blank=True, default='')
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name='+')
+    reviewed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['attempt', 'exam_question'], name='uniq_attempt_answer')]

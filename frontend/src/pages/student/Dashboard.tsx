@@ -10,7 +10,7 @@ import { Page } from '@/components/AppShell';
 import {
   Badge, Button, Card, CardHeader, EmptyState, ErrorState, PageHeader, ProgressBar, ProgressRing, Skeleton, SkeletonCards, Stat,
 } from '@/components/ui';
-import { ActivityChart } from '@/components/charts';
+import ActivityBoard, { type Board } from '@/components/ActivityBoard';
 import { VerdictBadge } from '@/components/ResultPanel';
 
 interface ExamRow {
@@ -26,7 +26,7 @@ interface DashboardData {
   solved: number; solved_by_difficulty: Record<string, number>; total_problems: number; submissions: number; acceptance_rate: number;
   learning: { completed: number; in_progress: number; pending: number; total: number; percent: number };
   exams_taken: number; exam_average_percent: number | null;
-  activity: { date: string; submissions: number; accepted: number }[];
+  board: Board;
   available_exams: ExamRow[]; upcoming_exams: ExamRow[]; recent_submissions: SubmissionBrief[]; recent_results: StudentResult[];
 }
 
@@ -54,7 +54,6 @@ export default function Dashboard() {
   if (query.isLoading) return <Page><LoadingView /></Page>;
   if (query.isError || !query.data) return <Page><ErrorState error={query.error} onRetry={() => query.refetch()} /></Page>;
   const d = query.data;
-  const hasActivity = d.activity.some((a) => a.submissions > 0);
   const solvedTotal = Math.max(1, d.solved);
 
   return (
@@ -109,15 +108,13 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <Card>
-          <CardHeader title="Recent coding activity" description="Your submissions over the last 14 days." />
-          <div className="p-5">
-            {hasActivity ? <ActivityChart data={d.activity} />
-              : <EmptyState icon={Code2} title="No coding activity yet" description="Solve a challenge and your activity will show up here."
-                action={<Link to="/student/challenges"><Button variant="primary" size="sm">Browse challenges</Button></Link>} className="py-8" />}
-          </div>
-        </Card>
+      <Card className="mt-6 overflow-hidden">
+        <CardHeader title="Your coding board" description="Every square is a day. The more you code, the brighter it glows."
+          action={<Link to="/student/challenges"><Button size="sm" variant="ghost">Browse challenges</Button></Link>} />
+        <ActivityBoard board={d.board} />
+      </Card>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card>
           <CardHeader title="Solved by difficulty" description={`${d.solved} problem${d.solved === 1 ? '' : 's'} solved`} />
           <ul className="space-y-4 p-5">
@@ -136,9 +133,6 @@ export default function Dashboard() {
             </li>
           </ul>
         </Card>
-      </div>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader title="Recent submissions" action={<Link to="/student/submissions"><Button size="sm" variant="ghost">View all</Button></Link>} />
           {d.recent_submissions.length === 0

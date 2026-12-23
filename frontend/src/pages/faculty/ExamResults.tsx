@@ -16,7 +16,7 @@ import { scorePercent } from './assess/exam-shared';
 
 interface AttemptRow {
   attempt_id: number; attempt_no: number; status: 'submitted' | 'auto_submitted'; score: string; total_marks: string; passed: boolean;
-  evaluated: boolean; mcq_correct: number; mcq_wrong: number; tab_switch_count: number; malpractice: boolean; started_at: string; submitted_at: string | null;
+  evaluated: boolean; mcq_correct: number; mcq_wrong: number; tab_switch_count: number; malpractice: boolean; needs_review: number; started_at: string; submitted_at: string | null;
   student: { id: number; full_name: string; usn: string | null; semester: number | null; section: string };
 }
 interface QuestionStat { number: number; type: 'mcq' | 'coding'; marks: string; title: string; answered: number; correct: number; attempts: number; average_marks: number }
@@ -47,7 +47,7 @@ export default function ExamResults() {
   const detail = useQuery({ queryKey: keys.exam(id), queryFn: () => api.get<ExamDetail>(`/api/exams/faculty/${id}/`) });
 
   const [search, setSearch] = useState('');
-  const [outcome, setOutcome] = useState<'all' | 'pass' | 'fail'>('all');
+  const [outcome, setOutcome] = useState<'all' | 'pass' | 'fail' | 'review'>('all');
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: 'score', asc: false });
   const [exporting, setExporting] = useState(false);
 
@@ -78,7 +78,7 @@ export default function ExamResults() {
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase();
     const list = (query.data?.attempts ?? []).filter((a) =>
-      (outcome === 'all' || (outcome === 'pass') === a.passed) &&
+      (outcome === 'all' || (outcome === 'review' ? a.needs_review > 0 : (outcome === 'pass') === a.passed)) &&
       (!s || a.student.full_name.toLowerCase().includes(s) || (a.student.usn || '').toLowerCase().includes(s)));
     const dir = sort.asc ? 1 : -1;
     return [...list].sort((a, b) => {
@@ -112,6 +112,7 @@ export default function ExamResults() {
         {(data) => {
           const { exam, summary } = data;
           const pending = data.attempts.filter((a) => !a.evaluated).length;
+          const toReview = data.attempts.filter((a) => a.needs_review > 0).length;
           return (
             <>
               <PageHeader
@@ -157,7 +158,7 @@ export default function ExamResults() {
                       <option value="">All divisions</option>
                       {SECTIONS.map((d) => <option key={d} value={d}>Division {d}</option>)}
                     </Select>
-                    <Segmented value={outcome} onChange={setOutcome} options={[{ value: 'all', label: 'All' }, { value: 'pass', label: 'Pass' }, { value: 'fail', label: 'Fail' }]} />
+                    <Segmented value={outcome} onChange={setOutcome} options={[{ value: 'all', label: 'All' }, { value: 'pass', label: 'Pass' }, { value: 'fail', label: 'Fail' }, { value: 'review', label: `To review${toReview ? ` (${toReview})` : ''}` }]} />
                     <SearchInput value={search} onChange={setSearch} placeholder="Search student..." className="hidden w-52 md:block" />
                   </>} />
                 <div className="border-b px-5 py-3 md:hidden"><SearchInput value={search} onChange={setSearch} placeholder="Search student..." /></div>
@@ -176,7 +177,8 @@ export default function ExamResults() {
                       {rows.map((a) => (
                         <Tr key={a.attempt_id} onClick={() => navigate(`/faculty/results/attempts/${a.attempt_id}`)}>
                           <Td>
-                            <div className="font-medium">{a.student.full_name}</div>
+                            <div className="flex items-center gap-2 font-medium">{a.student.full_name}
+                              {a.needs_review > 0 && <Badge tone="warning">Code to review</Badge>}</div>
                             <div className="tabular text-xs text-faint">{a.student.usn || '-'} - Sem {a.student.semester ?? '-'} / {a.student.section || '-'}</div>
                           </Td>
                           <Td className="tabular text-dim">#{a.attempt_no}</Td>

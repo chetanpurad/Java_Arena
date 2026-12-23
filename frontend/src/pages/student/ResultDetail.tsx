@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, CheckCircle2, Code2, ListChecks, MinusCircle, X, XCircle } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, ClipboardCheck, Code2, ListChecks, MinusCircle, X, XCircle } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn, formatDate, num } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
@@ -17,6 +17,7 @@ interface Item {
   options?: { id: number; text: string; is_correct?: boolean }[]; explanation?: string;
   // Coding:
   title?: string; problem_id?: number; code?: string; submission?: SubmissionRef | null;
+  reviewed?: boolean; review_note?: string;
 }
 interface Detail {
   attempt_id: number; attempt_no: number; status: 'submitted' | 'auto_submitted'; score: string; total_marks: string; passed: boolean; malpractice?: boolean;
@@ -101,6 +102,15 @@ function QuestionCard({ item, review }: { item: Item; review: boolean }) {
           <>
             <div className="flex items-center gap-2 text-sm font-medium"><Code2 className="h-4 w-4 text-dim" />{item.title}</div>
             <CodingSummary item={item} />
+            {item.reviewed && (
+              <div className="pop flex items-start gap-3 rounded-xl border border-accent/30 bg-accent-soft/50 px-4 py-3">
+                <span className="grad grid h-8 w-8 shrink-0 place-items-center rounded-full text-accent-fg"><ClipboardCheck className="h-4 w-4" /></span>
+                <div className="min-w-0 text-sm">
+                  <div className="font-semibold">{item.awarded_marks !== undefined ? `Your faculty read your code and gave ${num(item.awarded_marks)} of ${num(item.marks)} marks` : 'Your faculty read your code and gave the marks for this question'}</div>
+                  {item.review_note?.trim() ? <p className="mt-0.5 text-dim">Remark: {item.review_note}</p> : null}
+                </div>
+              </div>
+            )}
             {review && item.code?.trim() ? <CodeBlockView code={item.code} className="max-h-96" /> : null}
           </>
         )}

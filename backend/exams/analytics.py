@@ -41,6 +41,52 @@ def daily_activity(qs, days=14):
     return out
 
 
+def activity_board(student, weeks=26):
+    """
+    The student's activity board (like a contribution calendar): every day of the last `weeks`
+    weeks that had activity, with streaks. Days without activity are left out.
+    """
+    today = timezone.localdate()
+    # Start on the Sunday that begins the first column.
+    start = today - timedelta(days=(today.weekday() + 1) % 7 + 7 * (weeks - 1))
+    subs = Submission.objects.filter(student=student, kind='practice')
+    rows = (subs.filter(submitted_at__date__gte=start).annotate(day=TruncDate('submitted_at')).values('day')
+            .annotate(total=Count('id'), accepted=Count('id', filter=Q(status='Accepted')),
+                      problems=Count('question_id', distinct=True)))
+    days = {r['day']: {'date': r['day'].isoformat(), 'submissions': r['total'], 'accepted': r['accepted'],
+                       'problems': r['problems'], 'exams': []} for r in rows}
+    for a in (ExamAttempt.objects.filter(student=student, started_at__date__gte=start).exclude(status='in_progress')
+              .select_related('exam')):
+        d = timezone.localtime(a.started_at).date()
+        entry = days.setdefault(d, {'date': d.isoformat(), 'submissions': 0, 'accepted': 0, 'problems': 0, 'exams': []})
+        entry['exams'].append(a.exam.title)
+
+    # Streaks count every active day the student has ever had, not only the days on the board.
+    active = set(subs.annotate(day=TruncDate('submitted_at')).values_list('day', flat=True).distinct())
+    active |= {timezone.localtime(t).date() for t in
+               ExamAttempt.objects.filter(student=student).exclude(status='in_progress').values_list('started_at', flat=True)}
+    longest = run = 0
+    previous = None
+    for d in sorted(active):
+        run = run + 1 if previous and d - previous == timedelta(days=1) else 1
+        longest = max(longest, run)
+        previous = d
+    current = 0
+    cursor = today if today in active else today - timedelta(days=1)   # today not done yet keeps the streak alive
+    while cursor in active:
+        current += 1
+        cursor -= timedelta(days=1)
+    busiest = max(days.values(), key=lambda x: x['submissions'], default=None)
+    return {
+        'start': start.isoformat(), 'today': today.isoformat(), 'weeks': weeks,
+        'days': sorted(days.values(), key=lambda x: x['date']),
+        'current_streak': current, 'longest_streak': longest, 'active_days': len(active),
+        'active_today': today in active,
+        'busiest': ({'date': busiest['date'], 'submissions': busiest['submissions']}
+                    if busiest and busiest['submissions'] else None),
+    }
+
+
 def verdict_breakdown(qs):
     return [{'status': r['status'], 'count': r['n']}
             for r in qs.values('status').annotate(n=Count('id')).order_by('-n')]
@@ -363,6 +409,7 @@ class StudentDashboardView(APIView):
         data['recent_submissions'] = [submission_brief(s) for s in
                                       Submission.objects.filter(student=student).select_related('question')[:6]]
         data['recent_results'] = student_exam_history(student)[:4]
+        data['board'] = activity_board(student)
         return Response(data)
 
 

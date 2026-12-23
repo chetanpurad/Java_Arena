@@ -13,7 +13,8 @@ import { keys, SectionLabel, TypeBadge } from './assess/shared';
 import { scorePercent } from './assess/exam-shared';
 
 import MalpracticeCard, { type Violation } from './assess/Malpractice';
-interface ReviewItem {
+import CodeReview, { type ReviewFields } from './assess/CodeReview';
+interface ReviewItem extends ReviewFields {
   number: number; type: 'mcq' | 'coding'; marks: string; awarded_marks: string; answered: boolean; is_correct: boolean | null;
   statement?: string; code_snippet?: string; selected_options?: number[]; options?: { id: number; text: string; is_correct: boolean }[]; explanation?: string;
   title?: string; problem_id?: number; code?: string;
@@ -62,7 +63,7 @@ function McqReview({ q }: { q: ReviewItem }) {
   );
 }
 
-function CodingReview({ q, evaluated }: { q: ReviewItem; evaluated: boolean }) {
+function CodingReview({ q, evaluated, attemptId, locked }: { q: ReviewItem; evaluated: boolean; attemptId: number; locked: boolean }) {
   if (!q.answered) return <p className="text-sm text-faint">The student did not submit any code for this problem.</p>;
   return (
     <div className="space-y-3">
@@ -78,6 +79,7 @@ function CodingReview({ q, evaluated }: { q: ReviewItem; evaluated: boolean }) {
         )}
       </div>
       <div><SectionLabel>Submitted code</SectionLabel><CodeBlockView code={q.code ?? ''} className="max-h-[28rem]" /></div>
+      <CodeReview key={`${q.answer_id}-${q.reviewed}-${q.awarded_marks}`} attemptId={attemptId} marks={q.marks} awarded={q.awarded_marks} q={q} locked={locked} />
     </div>
   );
 }
@@ -155,6 +157,7 @@ export default function AttemptDetail() {
                           <Link to={`/faculty/problems/${q.problem_id}`} className="truncate text-sm text-dim hover:text-accent-text hover:underline">{q.title}</Link>
                         )}
                         <span className="ml-auto flex items-center gap-2">
+                          {q.reviewed && <Badge tone="accent">Reviewed</Badge>}
                           {!q.answered ? <Badge>Not answered</Badge>
                             : q.is_correct === true ? <Badge tone="success">Correct</Badge>
                             : q.is_correct === false ? <Badge tone="danger">{q.type === 'coding' && Number(q.awarded_marks) > 0 ? 'Partially correct' : 'Incorrect'}</Badge>
@@ -162,7 +165,7 @@ export default function AttemptDetail() {
                           <span className={cn('tabular text-sm font-semibold', Number(q.awarded_marks) < 0 && 'text-danger')}>{num(q.awarded_marks)}<span className="font-normal text-faint"> / {num(q.marks)}</span></span>
                         </span>
                       </div>
-                      <div className="p-5">{q.type === 'mcq' ? <McqReview q={q} /> : <CodingReview q={q} evaluated={a.evaluated} />}</div>
+                      <div className="p-5">{q.type === 'mcq' ? <McqReview q={q} /> : <CodingReview q={q} evaluated={a.evaluated} attemptId={a.attempt_id} locked={a.malpractice} />}</div>
                     </Card>
                   ))}
                 </div>

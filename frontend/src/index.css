@@ -215,6 +215,21 @@
 @keyframes digit-turn { 0%, 100% { transform: rotateY(-28deg); } 50% { transform: rotateY(28deg); } }
 .digit-turn { display: inline-block; animation: digit-turn 4200ms ease-in-out infinite; text-shadow: 1px 1px 0 rgb(var(--accent) / 0.5), 2px 2px 0 rgb(var(--accent) / 0.45), 3px 3px 0 rgb(var(--accent) / 0.4), 4px 4px 0 rgb(var(--accent) / 0.35), 5px 5px 0 rgb(var(--accent) / 0.3), 6px 6px 0 rgb(var(--accent) / 0.25), 12px 18px 30px rgb(var(--accent) / 0.35); }
 
+/* ---- Activity board (student dashboard): day tiles arrive in a wave and lift on hover ---- */
+@keyframes tile-in { from { opacity: 0; transform: translateY(8px) scale(0.3) rotateX(70deg); } to { opacity: 1; transform: none; } }
+.day-tile { animation: tile-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; transition: transform 140ms, box-shadow 140ms; }
+.day-tile:hover, .day-tile:focus-visible { transform: translateY(-3px) scale(1.4); z-index: 2; outline: none; box-shadow: 0 6px 14px -4px rgb(0 0 0 / 0.9), 0 0 0 1.5px rgb(var(--accent-3)); }
+.day-l0 { background: rgb(var(--muted) / 0.7); }
+.day-l1 { background: rgb(var(--accent) / 0.28); }
+.day-l2 { background: rgb(var(--accent) / 0.5); }
+.day-l3 { background: rgb(var(--accent) / 0.78); }
+.day-l4 { background: linear-gradient(135deg, rgb(var(--accent-3)), rgb(var(--accent)) 55%, rgb(var(--accent-2))); box-shadow: 0 0 10px -1px rgb(var(--accent) / 0.75); }
+@keyframes today-ring { 0%, 100% { box-shadow: 0 0 0 1.5px rgb(var(--accent-3)), 0 0 0 0 rgb(var(--accent) / 0.6); } 60% { box-shadow: 0 0 0 1.5px rgb(var(--accent-3)), 0 0 0 7px rgb(var(--accent) / 0); } }
+.day-today { animation: tile-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards, today-ring 1800ms ease-out 600ms infinite; }
+@keyframes flame { 0%, 100% { transform: scale(1) rotate(-3deg); } 30% { transform: scale(1.1, 1.16) rotate(3deg); } 60% { transform: scale(0.96, 1.05) rotate(-2deg); } }
+.flame { animation: flame 1100ms ease-in-out infinite; transform-origin: 50% 90%; }
+.flame-off { filter: grayscale(1); opacity: 0.45; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

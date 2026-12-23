@@ -462,6 +462,60 @@ class ExamTests(Base):
         self.assertIn('SECRET-EXPLANATION', reviewed)
         self.assertNotIn('SECRET-OUT', reviewed)              # hidden test data stays hidden even in review
 
+    def test_faculty_review_marks_replace_automatic_marks(self):
+        exam = self.exam(allow_review=True)
+        c, f = self.client_for(self.student), self.client_for(self.faculty)
+        attempt_id = c.post(f'/api/exams/{exam.id}/start/').json()['attempt_id']
+        c.put(f'/api/exams/attempts/{attempt_id}/answers/{self.eq_code.id}/', {'code': 'class Main{}'}, format='json')
+        c.post(f'/api/exams/attempts/{attempt_id}/submit/')
+        attempt = ExamAttempt.objects.get(pk=attempt_id)
+        # Sample case right, visible case right apart from capitals/spacing, hidden case wrong.
+        with fake_runner({'1 2': '3', '2 2': ' 4 ', 'SECRET-IN': 'secret-out'}):
+            services.evaluate_coding(attempt)
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.score, Decimal('3.33'))          # 1 of 3 test cases
+
+        row = f.get(f'/api/exams/faculty/{exam.id}/results/').json()['attempts'][0]
+        self.assertEqual(row['needs_review'], 1)
+        item = f.get(f'/api/exams/faculty/attempts/{attempt_id}/').json()['questions'][1]
+        analysis = item['analysis']
+        self.assertEqual((analysis['state'], analysis['passed'], analysis['near']), ('partial', 1, 2))
+        self.assertEqual(Decimal(str(analysis['suggested_marks'])), Decimal('8.67'))   # 10 x (1 + 0.8 x 2) / 3
+        url = f'/api/exams/faculty/answers/{item["answer_id"]}/marks/'
+
+        self.assertEqual(c.patch(url, {'marks': 10}, format='json').status_code, 403)          # students cannot mark
+        self.assertEqual(f.patch(url, {'marks': 11}, format='json').status_code, 400)          # above the question's marks
+        self.assertEqual(f.patch(url, {'marks': -1}, format='json').status_code, 400)
+        saved = f.patch(url, {'marks': 8, 'note': 'Logic is correct'}, format='json').json()
+        self.assertEqual((Decimal(str(saved['awarded_marks'])), Decimal(str(saved['score'])), saved['reviewed']), (Decimal('8'), Decimal('8'), True))
+        self.assertEqual(f.get(f'/api/exams/faculty/{exam.id}/results/').json()['attempts'][0]['needs_review'], 0)
+
+        with fake_runner({'1 2': '3'}):                           # a later re-evaluation keeps the faculty marks
+            f.post(f'/api/exams/faculty/attempts/{attempt_id}/')
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.score, Decimal('8.00'))
+
+        seen = c.get(f'/api/exams/results/{attempt_id}/').json()
+        self.assertEqual((seen['questions'][1]['reviewed'], seen['questions'][1]['review_note']), (True, 'Logic is correct'))
+        self.assertNotIn('analysis', json.dumps(seen))
+        self.assertNotIn('SECRET-OUT', json.dumps(seen))
+
+        undone = f.patch(url, {'marks': None}, format='json').json()
+        self.assertEqual((Decimal(str(undone['score'])), undone['reviewed']), (Decimal('3.33'), False))
+
+        # A compile error scores 0 automatically and is flagged for a human to read.
+        other = self.client_for(self.other)
+        second = other.post(f'/api/exams/{exam.id}/start/').json()['attempt_id']
+        other.put(f'/api/exams/attempts/{second}/answers/{self.eq_code.id}/', {'code': 'class Main{'}, format='json')
+        other.post(f'/api/exams/attempts/{second}/submit/')
+        with fake_runner(compile_ok=False):
+            services.evaluate_coding(ExamAttempt.objects.get(pk=second))
+        broken = f.get(f'/api/exams/faculty/attempts/{second}/').json()['questions'][1]
+        self.assertEqual((broken['analysis']['state'], broken['analysis']['suggested_marks']), ('compile_error', None))
+        # Marks given to an attempt booked for malpractice never raise its total above zero.
+        f.patch(f'/api/exams/faculty/attempts/{second}/', {'malpractice': True, 'note': 'phone'}, format='json')
+        self.assertEqual(Decimal(str(f.patch(f'/api/exams/faculty/answers/{broken["answer_id"]}/marks/', {'marks': 6}, format='json').json()['score'])), Decimal('0'))
+
     def test_server_enforces_the_deadline(self):
         exam = self.exam()
         c = self.client_for(self.student)

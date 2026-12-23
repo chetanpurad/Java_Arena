@@ -111,7 +111,7 @@ def _total(attempt, evaluated=False):
 
 
 def evaluate_coding(attempt):
-    """Judge every coding answer. Partial credit = marks x (passed test cases / total)."""
+    """Judge every coding answer. Automatic marks = marks x (passed test cases / total)."""
     eqs = (attempt.exam.exam_questions.filter(coding__isnull=False)
            .select_related('coding').prefetch_related('coding__test_cases', 'coding__code_templates'))
     answers = {a.exam_question_id: a for a in attempt.answers.all()}
@@ -130,8 +130,10 @@ def evaluate_coding(attempt):
         ratio = Decimal(result.passed) / Decimal(result.total) if result.total else Decimal('0')
         ans.submission = sub
         ans.is_correct = result.verdict == 'Accepted'
-        ans.awarded_marks = (eq.marks * ratio).quantize(TWO, rounding=ROUND_HALF_UP)
-        ans.save(update_fields=['submission', 'is_correct', 'awarded_marks'])
+        ans.auto_marks = (eq.marks * ratio).quantize(TWO, rounding=ROUND_HALF_UP)
+        # Marks given by faculty on review are never overwritten by the automatic check.
+        ans.awarded_marks = ans.auto_marks if ans.manual_marks is None else ans.manual_marks
+        ans.save(update_fields=['submission', 'is_correct', 'auto_marks', 'awarded_marks'])
     _total(attempt, evaluated=complete)
     return complete
 
@@ -198,6 +200,102 @@ def record_violation(attempt, kind, ip=None):
             malpractice_note=f'Closed automatically: {ExamViolation(kind=kind).get_kind_display()}.')
         finalize(attempt, auto=True)
     return count, exam.max_violations, terminated
+
+
+NEAR_CREDIT = Decimal('0.8')     # suggested share of a test's marks when only capitals/spacing differ
+
+
+def _loose(text):
+    """Output with capital letters and spacing ignored."""
+    return ' '.join((text or '').lower().split())
+
+
+def _first_compile_error(output):
+    for line in (output or '').splitlines():
+        if 'error:' in line:
+            return line.split('error:', 1)[1].strip()[:200]
+    return ''
+
+
+def analyse_answer(ans, eq):
+    """
+    What the automatic check found in one coding answer, in words faculty can act on, with a
+    suggested mark. It is a suggestion only: marks change when faculty save a review.
+    """
+    full = eq.marks
+    out = {'state': 'empty', 'passed': 0, 'total': 0, 'near': 0, 'compile_error': '', 'error_count': 0,
+           'suggested_marks': Decimal('0.00'), 'points': [], 'cases': []}
+    if not ans or not ans.code.strip():
+        out['points'].append('Nothing was written for this question.')
+        return out
+    sub = ans.submission
+    if not sub:
+        out['state'] = 'pending'
+        out['suggested_marks'] = None
+        out['points'].append('The code has not been checked yet. Use "Re-evaluate" at the top of this page.')
+        return out
+    out['total'] = sub.total_count
+    if sub.status == 'Compilation Error':
+        out['state'] = 'compile_error'
+        out['compile_error'] = _first_compile_error(sub.result_detail)
+        out['compile_output'] = sub.result_detail[:4000]
+        count = sub.result_detail.count('error:')
+        out['error_count'] = count
+        out['suggested_marks'] = None
+        out['points'].append(
+            'The program does not compile, so no test could run and the automatic mark is 0.'
+            + (f' There {"is" if count == 1 else "are"} only {count} compiler error{"" if count == 1 else "s"}, '
+               'which often means a small slip (a missing semicolon, a wrong capital letter, a misspelt name).'
+               if 0 < count <= 2 else f' The compiler reported {count} errors.' if count else ''))
+        out['points'].append('Read the code and give marks for the logic that is correct.')
+        return out
+    sample_expected = eq.coding.sample_output
+    near = 0
+    for r in sub.results.select_related('test_case'):
+        expected = r.test_case.expected_output if r.test_case else sample_expected
+        kind = 'pass' if r.verdict == 'Accepted' else 'fail'
+        if r.verdict == 'Wrong Answer' and _loose(r.stdout) and _loose(r.stdout) == _loose(expected):
+            kind = 'near'
+            near += 1
+        out['cases'].append({'index': r.index, 'verdict': r.verdict, 'kind': kind, 'is_hidden': r.is_hidden,
+                             'input': r.test_case.input_data if r.test_case else eq.coding.sample_input,
+                             'expected': expected, 'stdout': r.stdout, 'stderr': r.stderr[:600]})
+    passed, total = sub.passed_count, sub.total_count
+    out.update(passed=passed, near=near, state='accepted' if sub.status == 'Accepted' else 'partial')
+    if total:
+        share = (Decimal(passed) + NEAR_CREDIT * near) / Decimal(total)
+        out['suggested_marks'] = (full * share).quantize(TWO, rounding=ROUND_HALF_UP)
+    if sub.status == 'Accepted':
+        out['points'].append('All test cases passed.')
+        return out
+    out['points'].append(f'{passed} of {total} test cases passed.')
+    if near:
+        out['points'].append(
+            f'{near} more test case{"" if near == 1 else "s"} printed the right answer but with different capital letters '
+            'or spacing. The logic is correct; only the exact text is off.')
+    other = total - passed - near
+    slow = sum(1 for c in out['cases'] if c['verdict'] == 'Time Limit Exceeded')
+    crashed = sum(1 for c in out['cases'] if c['verdict'] == 'Runtime Error')
+    if slow:
+        out['points'].append(f'{slow} test case{"" if slow == 1 else "s"} ran out of time (possibly an endless loop).')
+    if crashed:
+        out['points'].append(f'{crashed} test case{"" if crashed == 1 else "s"} crashed while running.')
+    if other - slow - crashed > 0:
+        n = other - slow - crashed
+        out['points'].append(f'{n} test case{"" if n == 1 else "s"} printed a wrong answer.')
+    return out
+
+
+def review_answer(ans, marks, note, by):
+    """Faculty marks for one coding answer. `marks=None` goes back to the automatic marks."""
+    ans.manual_marks = marks
+    ans.review_note = (note or '')[:300] if marks is not None else ''
+    ans.reviewed_by = by if marks is not None else None
+    ans.reviewed_at = timezone.now() if marks is not None else None
+    ans.awarded_marks = ans.auto_marks if marks is None else marks
+    ans.save(update_fields=['manual_marks', 'review_note', 'reviewed_by', 'reviewed_at', 'awarded_marks'])
+    _total(ans.attempt)
+    return ans
 
 
 def rescore(attempt):

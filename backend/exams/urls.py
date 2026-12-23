@@ -10,6 +10,7 @@ urlpatterns = [
     path('faculty/<int:pk>/preview/', views.FacultyExamPreviewView.as_view()),
     path('faculty/<int:pk>/results/', views.FacultyExamResultsView.as_view()),
     path('faculty/attempts/<int:pk>/', views.FacultyAttemptDetailView.as_view()),
+    path('faculty/answers/<int:pk>/marks/', views.FacultyAnswerMarksView.as_view()),
     # Student
     path('', views.StudentExamsView.as_view()),
     path('<int:pk>/start/', views.StudentExamStartView.as_view()),

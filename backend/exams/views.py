@@ -354,9 +354,18 @@ class FacultyExamResultsView(APIView):
         for a in attempts:
             if a.evaluated_at is None and a.submitted_at and a.submitted_at < timezone.now() - timedelta(minutes=2):
                 services.ensure_evaluated(a)
+        # Coding answers that lost marks and that no faculty member has looked at yet.
+        waiting = {}
+        from .models import StudentAnswer
+        for ans in (StudentAnswer.objects.filter(attempt__in=attempts, exam_question__coding__isnull=False,
+                                                 manual_marks__isnull=True).exclude(code='')
+                    .select_related('exam_question')):
+            if ans.code.strip() and ans.awarded_marks < ans.exam_question.marks:
+                waiting[ans.attempt_id] = waiting.get(ans.attempt_id, 0) + 1
         rows = []
         for a in attempts:
             row = attempt_row(a)
+            row['needs_review'] = 0 if a.malpractice else waiting.get(a.id, 0)
             row['student'] = {'id': a.student_id, 'full_name': a.student.full_name, 'usn': a.student.roll_number,
                               'semester': a.student.semester, 'section': a.student.section}
             rows.append(row)
@@ -379,7 +388,6 @@ class FacultyExamResultsView(APIView):
         }
         # Question-wise accuracy
         stats = {}
-        from .models import StudentAnswer
         for ans in StudentAnswer.objects.filter(attempt__in=attempts):
             s = stats.setdefault(ans.exam_question_id, {'answered': 0, 'correct': 0, 'marks': Decimal('0')})
             s['answered'] += ans.answered
@@ -398,9 +406,10 @@ class FacultyExamResultsView(APIView):
         return Response({'exam': exam_brief(exam), 'summary': summary, 'attempts': rows, 'questions': questions})
 
 
-def attempt_review(attempt, reveal):
-    """Per-question breakdown of an evaluated attempt. `reveal` adds answers/explanations."""
-    answers = {a.exam_question_id: a for a in attempt.answers.select_related('submission')}
+def attempt_review(attempt, reveal, faculty=False):
+    """Per-question breakdown of an evaluated attempt. `reveal` adds answers/explanations;
+    `faculty` adds what the automatic check found and the marks review for coding answers."""
+    answers = {a.exam_question_id: a for a in attempt.answers.select_related('submission', 'reviewed_by')}
     eqs = {eq.id: eq for eq in _loaded_questions(attempt.exam)}
     order = [i for i in attempt.question_order if i in eqs] or list(eqs)
     items = []
@@ -424,6 +433,15 @@ def attempt_review(attempt, reveal):
             sub = ans.submission if ans else None
             item['submission'] = ({'id': sub.id, 'status': sub.status, 'passed_count': sub.passed_count,
                                    'total_count': sub.total_count} if sub else None)
+            # Marks given by faculty after reading the code (shown to the student with the remark).
+            item['reviewed'] = bool(ans and ans.manual_marks is not None)
+            item['review_note'] = ans.review_note if ans else ''
+            if faculty:
+                item['answer_id'] = ans.id if ans else None
+                item['auto_marks'] = ans.auto_marks if ans else Decimal('0')
+                item['reviewed_by'] = ans.reviewed_by.full_name if ans and ans.reviewed_by else ''
+                item['reviewed_at'] = ans.reviewed_at if ans else None
+                item['analysis'] = services.analyse_answer(ans, eq)
         items.append(item)
     return items
 
@@ -436,7 +454,7 @@ class FacultyAttemptDetailView(APIView):
         data = attempt_row(a)
         data['exam'] = {'id': a.exam_id, 'title': a.exam.title, 'passing_marks': a.exam.passing_marks}
         data['student'] = {'id': a.student_id, 'full_name': a.student.full_name, 'usn': a.student.roll_number}
-        data['questions'] = attempt_review(a, reveal=True)
+        data['questions'] = attempt_review(a, reveal=True, faculty=True)
         data['violations'] = [{'kind': v.kind, 'label': v.get_kind_display(), 'counted': v.counted,
                                'ip_address': v.ip_address, 'created_at': v.created_at} for v in a.violations.all()]
         data['max_violations'] = a.exam.max_violations
@@ -483,6 +501,35 @@ class FacultyAttemptDetailView(APIView):
         complete = services.evaluate_coding(a)
         audit(request, 'exam.reevaluate', a.exam, summary=f'Re-evaluated attempt {a.id}')
         return Response({'evaluated': complete, 'score': a.score})
+
+
+class FacultyAnswerMarksView(APIView):
+    """Faculty marks for one coding answer, given after reading the code.
+      {marks: 6.5, note: 'Logic correct, missing semicolon'}  -> these marks replace the automatic ones.
+      {marks: null}                                           -> back to the automatic marks."""
+    permission_classes = [IsFaculty]
+
+    def patch(self, request, pk):
+        from .models import StudentAnswer
+        ans = get_object_or_404(StudentAnswer.objects.select_related('attempt__exam', 'attempt__student', 'exam_question'),
+                                pk=pk, exam_question__coding__isnull=False)
+        attempt, eq = ans.attempt, ans.exam_question
+        if attempt.status == 'in_progress':
+            raise ValidationError({'detail': 'This attempt is still in progress.'})
+        raw = request.data.get('marks')
+        marks = None
+        if raw is not None and raw != '':
+            marks = _dec(raw, 'marks')
+            if marks > eq.marks:
+                raise ValidationError({'marks': f'This question carries {eq.marks} marks.'})
+        services.review_answer(ans, marks, str(request.data.get('note', '')).strip(), request.user)
+        audit(request, 'exam.review_marks', attempt.exam,
+              summary=f'{attempt.student.full_name} - attempt {attempt.id} - question {eq.id}',
+              marks=None if marks is None else str(marks), automatic=str(ans.auto_marks), note=ans.review_note)
+        attempt.refresh_from_db()
+        return Response({'awarded_marks': ans.awarded_marks, 'auto_marks': ans.auto_marks,
+                         'reviewed': marks is not None, 'review_note': ans.review_note,
+                         'score': attempt.score, 'passed': attempt.passed})
 
 
 # =========================== Student ====================================================
@@ -660,9 +707,11 @@ class StudentResultDetailView(APIView):
         data['review_available'] = attempt.exam.allow_review
         items = attempt_review(attempt, reveal=attempt.exam.allow_review)
         if not attempt.exam.allow_review:
-            # Before review is released: which questions were answered, plus coding verdicts. Nothing else.
+            # Before review is released: which questions were answered, coding verdicts and any remark
+            # faculty left when they marked the code by hand. Nothing else.
             items = [{'number': i['number'], 'type': i['type'], 'marks': i['marks'], 'answered': i['answered'],
-                      **({'title': i['title'], 'submission': i['submission']} if i['type'] == 'coding' else {})}
+                      **({'title': i['title'], 'submission': i['submission'], 'reviewed': i['reviewed'],
+                         'review_note': i['review_note']} if i['type'] == 'coding' else {})}
                      for i in items]
         data['questions'] = items
         return Response(data)
