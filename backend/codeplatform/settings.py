@@ -29,6 +29,10 @@ if RENDER_HOST:
     ALLOWED_HOSTS.append(RENDER_HOST)
     CSRF_TRUSTED_ORIGINS.append(f'https://{RENDER_HOST}')
     FRONTEND_URL = config('FRONTEND_URL', default=f'https://{RENDER_HOST}').rstrip('/')
+# On Google Cloud Run (which sets K_SERVICE) the public address ends in .run.app.
+if config('K_SERVICE', default=''):
+    ALLOWED_HOSTS.append('.run.app')
+    CSRF_TRUSTED_ORIGINS.append('https://*.run.app')
 
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'
