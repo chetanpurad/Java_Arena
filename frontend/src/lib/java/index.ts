@@ -25,16 +25,15 @@ const MAX_SOURCE = 64 * 1024;
 type Engine = { worker: Worker; ready: Promise<boolean>; waiting: Map<number, (r: CompileReply | null) => void> };
 let engine: Engine | null = null;
 let failures = 0;                    // after a few, this browser is left alone until the page is reloaded
+let loadError = '';
 let sequence = 0;
 let last: { code: string; reply: CompileReply } | null = null;
 
 const timeout = <T,>(promise: Promise<T>, ms: number, otherwise: T) =>
   new Promise<T>((resolve) => { const t = setTimeout(() => resolve(otherwise), ms); promise.then((v) => { clearTimeout(t); resolve(v); }); });
 
-function supported() {
-  const memory = (navigator as { deviceMemory?: number }).deviceMemory;
-  return typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined' && (memory === undefined || memory >= 2);
-}
+const enoughMemory = () => ((navigator as { deviceMemory?: number }).deviceMemory ?? 2) >= 2;
+const supported = () => typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined' && enoughMemory();
 
 function discard(e: Engine) {
   failures++;
@@ -60,14 +59,15 @@ export function prepareJava(): Engine | null {
   const created: Engine = { worker, waiting, ready: new Promise((r) => { settle = r; }) };
   worker.onmessage = ({ data }: MessageEvent<CompileReply | { ready: boolean; error?: string }>) => {
     if ('ready' in data) {
-      if (!data.ready) { console.warn('Java in the browser is off:', data.error); discard(created); }
+      if (!data.ready) { loadError = data.error ?? ''; console.warn('Java in the browser is off:', loadError); discard(created); }
       settle(data.ready);
       return;
     }
     waiting.get(data.id)?.(data);
     waiting.delete(data.id);
   };
-  worker.onerror = () => { discard(created); settle(false); };
+  // An error without a message means that the worker's file could not be downloaded.
+  worker.onerror = (e) => { loadError = e.message || 'network'; discard(created); settle(false); };
   engine = created;
   return created;
 }
@@ -190,4 +190,28 @@ export async function runJava(request: RunRequest, server: () => Promise<ExecRes
     if (unavailable) return here.result;
     throw e;
   }
+}
+
+export type LaptopResult = 'ready' | 'browser' | 'memory' | 'network' | 'slow';
+
+/** Really compiles and runs a program here, so "ready" means that Run Code works in this browser. */
+export async function checkLaptop(): Promise<LaptopResult> {
+  if (!enoughMemory()) return 'memory';
+  if (!supported()) return 'browser';
+  failures = 0;                      // the student may have fixed the cause since the last try
+  loadError = '';
+  const e = prepareJava();
+  if (!e) return 'browser';
+  const loaded = await timeout<boolean | null>(e.ready, 90_000, null);
+  if (loaded === null) return 'slow';
+  if (!loaded) return !navigator.onLine || /fetch|network|: \d{3}$/i.test(loadError) ? 'network' : 'browser';
+  // The number changes every time, so an earlier check is never simply repeated from memory.
+  const n = Date.now() % 100_000;
+  const r = await runHere({
+    code: 'import java.util.*;\npublic class Main {\n  public static void main(String[] args) {\n    Scanner sc = new Scanner(System.in);\n'
+      + `    List<Integer> list = new ArrayList<>(List.of(sc.nextInt(), ${n}));\n    System.out.printf("%d %.2f%n", list.get(0) + list.get(1), 0.125);\n  }\n}\n`,
+    cases: [{ input: '7', expected: `${n + 7} 0.13` }],
+  });
+  if (!r || r.result.status === 'Time Limit Exceeded') return 'slow';
+  return r.result.status === 'Accepted' ? 'ready' : 'browser';
 }
