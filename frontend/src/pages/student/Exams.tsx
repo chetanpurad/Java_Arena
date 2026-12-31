@@ -7,7 +7,7 @@ import { downloadJava } from '@/lib/java';
 import { api, errorMessage } from '@/lib/api';
 import { formatDate, formatDuration, num } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
-import LaptopCheck from '@/components/LaptopCheck';
+import BrowserCheck from '@/components/BrowserCheck';
 import { ResultBadge, ScoreText } from '@/components/ResultStatus';
 import { Alert, Badge, Button, Card, Checkbox, EmptyState, ErrorState, Modal, PageHeader, Skeleton } from '@/components/ui';
 
@@ -120,7 +120,7 @@ export default function Exams() {
   return (
     <Page>
       <PageHeader title="Examinations" description="Timed Java assessments assigned to you. The timer is kept by the server and your answers are saved automatically." />
-      <LaptopCheck />
+      <BrowserCheck />
 
       {exams.length === 0 ? (
         <Card><EmptyState icon={ClipboardList} title="No examinations yet" description="When your faculty schedules an examination for your semester and section, it will appear here." /></Card>

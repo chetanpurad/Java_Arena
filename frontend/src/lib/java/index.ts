@@ -192,10 +192,10 @@ export async function runJava(request: RunRequest, server: () => Promise<ExecRes
   }
 }
 
-export type LaptopResult = 'ready' | 'browser' | 'memory' | 'network' | 'slow';
+export type BrowserResult = 'ready' | 'browser' | 'memory' | 'network' | 'slow';
 
 /** Really compiles and runs a program here, so "ready" means that Run Code works in this browser. */
-export async function checkLaptop(): Promise<LaptopResult> {
+export async function checkBrowser(): Promise<BrowserResult> {
   if (!enoughMemory()) return 'memory';
   if (!supported()) return 'browser';
   failures = 0;                      // the student may have fixed the cause since the last try
