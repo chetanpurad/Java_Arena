@@ -22,6 +22,8 @@ export interface ExecResult {
   execution_time_ms?: number; memory_kb?: number;
   passed_count?: number; total_count?: number;
   cases?: CaseResult[];
+  /** Ran on the student's own computer (see lib/java) */
+  local?: boolean;
   /** Present on stored submissions */
   id?: number;
 }
@@ -84,6 +86,7 @@ export default function ResultPanel({ result, running, runningLabel = 'Running y
         <span className="tabular text-sm text-dim">{result.passed_count}/{result.total_count} test cases passed</span>
       )}
       {submitted && <Badge tone="neutral">Submission saved</Badge>}
+      {result.local && <span className="text-xs text-faint">Ran on this computer</span>}
       <span className="ml-auto"><Metrics time={result.execution_time_ms} memory={result.memory_kb} /></span>
     </div>
   );

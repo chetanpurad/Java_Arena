@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { CalendarClock, ClipboardCheck, ClipboardList, Clock, FileQuestion, ListChecks, Play, RotateCw, ShieldAlert, Target } from 'lucide-react';
 import { toast } from 'sonner';
+import { downloadJava } from '@/lib/java';
 import { api, errorMessage } from '@/lib/api';
 import { formatDate, formatDuration, num } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
@@ -83,6 +84,10 @@ export default function Exams() {
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
   }, []);
+
+  // Fetch the Java compiler ahead of the examination, not in the minute everybody starts.
+  const hasExams = !!query.data?.length;
+  useEffect(() => { if (hasExams) downloadJava(); }, [hasExams]);
 
   const start = useMutation({
     mutationFn: (exam: Exam) => api.post<{ attempt_id: number }>(`/api/exams/${exam.id}/start/`),

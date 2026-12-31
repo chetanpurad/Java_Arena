@@ -25,6 +25,8 @@ COPY backend/requirements.txt ./
 RUN python3 -m venv /opt/venv && pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 COPY --from=web /web/dist /app/frontend/dist
+# Smaller downloads: a compressed copy of every web file, made once here.
+RUN python -m whitenoise.compress --quiet /app/frontend/dist
 # Student programs run as the unprivileged "sandbox" user, which must not be able to read the application.
 RUN SECRET_KEY=build-only python manage.py collectstatic --noinput     && chmod -R o-rwx /app/backend
 EXPOSE 10000

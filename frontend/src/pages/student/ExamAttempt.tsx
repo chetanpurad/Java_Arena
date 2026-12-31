@@ -25,8 +25,9 @@ import ResultPanel, { type ExecResult } from '@/components/ResultPanel';
 import Celebration from '@/components/Celebration';
 import { AlarmFlash, MonitorChip, MonitorIntro, ShieldSpin } from '@/components/motion';
 import { useRunQueue } from '@/lib/runQueue';
+import { prepareJava, runJava } from '@/lib/java';
 import type { CodeEditorHandle } from '@/components/CodeEditor';
-import ProblemDescription, { type ProblemDetail } from './ProblemDescription';
+import ProblemDescription, { visibleCases, type ProblemDetail } from './ProblemDescription';
 import { execErrorText } from './Workspace';
 
 const CodeEditor = lazy(() => import('@/components/CodeEditor'));
@@ -149,6 +150,9 @@ export default function ExamAttempt() {
   const editorRef = useRef<CodeEditorHandle>(null);
 
   const questions = attempt.data?.questions ?? [];
+  // Start the Java compiler while the student reads the first question.
+  const needsJava = questions.some((x) => x.coding?.problem_type === 'program');
+  useEffect(() => { if (needsJava) prepareJava(); }, [needsJava]);
   const byId = useMemo(() => new Map(questions.map((q) => [q.id, q])), [questions]);
 
   const syncClock = (serverNow?: string, deadline?: string) => {
@@ -430,8 +434,11 @@ export default function ExamAttempt() {
     setCodeTab('output');
     setRunError((e) => ({ ...e, [q.id]: '' }));
     try {
-      const res = await api.post<ExecResult>(`/api/exams/attempts/${attemptId}/run/`,
+      const server = () => api.post<ExecResult>(`/api/exams/attempts/${attemptId}/run/`,
         { exam_question: q.id, code: a.code, ticket: queue.begin(), ...(useCustom ? { custom_input: customInput } : {}) });
+      const p = q.coding!;
+      const res = p.problem_type === 'function' ? await server()
+        : await runJava({ code: a.code, timeLimitSeconds: p.time_limit_seconds, ...(useCustom ? { stdin: customInput } : { cases: visibleCases(p) }) }, server);
       setResults((r) => ({ ...r, [q.id]: res }));
       if (!useCustom && res.status === 'Accepted') setCelebrate(res.total_count ?? 0);
     } catch (e) {

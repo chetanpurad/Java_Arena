@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { Alert, Button, ConfirmDialog, IconButton, Spinner, Tabs, Textarea } from '@/components/ui';
 import ResultPanel, { type ExecResult } from '@/components/ResultPanel';
 import { useRunQueue } from '@/lib/runQueue';
+import { prepareJava, runJava } from '@/lib/java';
 import type { CodeEditorHandle } from '@/components/CodeEditor';
 
 const CodeEditor = lazy(() => import('@/components/CodeEditor'));
@@ -51,6 +52,8 @@ export default function Practice() {
   }, [code, stdin, base]);
   useEffect(() => save('javaarena:editor-font', String(fontSize)), [fontSize]);
 
+  useEffect(() => { prepareJava(); }, []);
+
   const queue = useRunQueue();
   const run = async () => {
     const now = latest.current;
@@ -60,7 +63,8 @@ export default function Practice() {
     setProblem(null);
     setTab('output');
     try {
-      setResult(await api.post<ExecResult>('/api/submissions/playground/', { code: now.code, stdin: now.stdin, ticket: queue.begin() }));
+      setResult(await runJava({ code: now.code, stdin: now.stdin },
+        () => api.post<ExecResult>('/api/submissions/playground/', { code: now.code, stdin: now.stdin, ticket: queue.begin() })));
     } catch (e) {
       setResult(null);
       if (e instanceof ApiError && e.status === 503) {

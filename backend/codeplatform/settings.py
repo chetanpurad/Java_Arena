@@ -153,6 +153,9 @@ STORAGES = {
 FRONTEND_DIST = Path(config('FRONTEND_DIST', default=str(BASE_DIR.parent / 'frontend' / 'dist')))
 if (FRONTEND_DIST / 'index.html').exists():
     WHITENOISE_ROOT = FRONTEND_DIST
+    # Built files carry a fingerprint in their name, so browsers may keep them for good. This matters most for
+    # the 7 MB Java compiler behind "Run Code": each student downloads it once, not before every examination.
+    WHITENOISE_IMMUTABLE_FILE_TEST = r'^/assets/.+-[\w-]{8}\.\w+$'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ---- REST framework ----------------------------------------------------------------

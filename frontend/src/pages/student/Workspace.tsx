@@ -12,6 +12,7 @@ import ResultPanel, { VerdictBadge, type ExecResult } from '@/components/ResultP
 import Celebration from '@/components/Celebration';
 import { ChallengeIntro } from '@/components/motion';
 import { useRunQueue } from '@/lib/runQueue';
+import { prepareJava, runJava } from '@/lib/java';
 import type { CodeEditorHandle } from '@/components/CodeEditor';
 import ProblemDescription, { IOBlock, visibleCases, type ProblemDetail } from './ProblemDescription';
 
@@ -102,6 +103,8 @@ export default function Workspace() {
     setExecError('');
   }, [problem.data, draftKey]);
 
+  useEffect(() => { if (problem.data?.problem_type === 'program') prepareJava(); }, [problem.data?.problem_type]);
+
   // Auto-save the draft locally.
   useEffect(() => {
     if (code === null) return;
@@ -121,7 +124,12 @@ export default function Workspace() {
   const fail = (e: unknown) => { setExecError(execErrorText(e)); setResult(null); setBottomTab('result'); setBottomOpen(true); };
 
   const run = useMutation({
-    mutationFn: () => api.post<ExecResult>('/api/submissions/run/', { question: problemId, code, ticket: queue.begin(), ...(useCustom ? { custom_input: customInput } : {}) }),
+    mutationFn: () => {
+      const server = () => api.post<ExecResult>('/api/submissions/run/', { question: problemId, code, ticket: queue.begin(), ...(useCustom ? { custom_input: customInput } : {}) });
+      const p = problem.data;
+      if (!p || !code || p.problem_type === 'function') return server();      // the hidden part of these programs stays on the server
+      return runJava({ code, timeLimitSeconds: p.time_limit_seconds, ...(useCustom ? { stdin: customInput } : { cases: visibleCases(p) }) }, server);
+    },
     onSuccess: (d) => finish(d, false), onError: fail, onSettled: () => queue.end(),
   });
   const submit = useMutation({
