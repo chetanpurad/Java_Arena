@@ -216,7 +216,8 @@ class ExamRetake(models.Model):
 class ExamViolation(models.Model):
     """One recorded integrity violation during an attempt (the malpractice log)."""
     KINDS = (
-        ('fullscreen_exit', 'Left full-screen mode'),
+        ('fullscreen_exit', 'Left full-screen mode (countdown started)'),
+        ('fullscreen_timeout', 'Did not return to full screen within 5 seconds'),
         ('tab_switch', 'Switched tab or minimised the window'),
         ('window_blur', 'Switched to another window or application'),
         ('copy_paste', 'Tried to copy, cut or paste'),
@@ -224,8 +225,11 @@ class ExamViolation(models.Model):
         ('shortcut', 'Used a blocked keyboard shortcut'),
         ('multiple_tabs', 'Opened the examination in more than one tab'),
     )
-    # Minor events are logged but do not count towards the limit.
-    COUNTED = {'fullscreen_exit', 'tab_switch', 'window_blur', 'multiple_tabs'}
+    # Minor events are logged but do not count towards the limit. Leaving full screen (Esc) is minor as long
+    # as the student returns before the countdown in the browser ends.
+    COUNTED = {'fullscreen_timeout', 'tab_switch', 'window_blur', 'multiple_tabs'}
+    # Books malpractice at once, however many violations the examination allows (unless it only records them).
+    FINAL = {'fullscreen_timeout'}
 
     attempt = models.ForeignKey(ExamAttempt, on_delete=models.CASCADE, related_name='violations')
     kind = models.CharField(max_length=20, choices=KINDS)

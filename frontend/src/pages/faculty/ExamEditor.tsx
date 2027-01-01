@@ -441,8 +441,8 @@ export default function ExamEditor() {
           {here.id === 'rules' && (
             <Card className="space-y-6 p-5 sm:p-6">
               <Switch checked={form.require_fullscreen} onChange={(v) => set('require_fullscreen', v)} label="Require full-screen mode"
-                description="Questions are hidden unless the student is in full screen. Leaving it is recorded as a violation." />
-              <Field label="Violations before automatic malpractice" hint="Leaving full screen, switching tab or window. 1 = no warnings: the first violation (Alt+Tab included) closes the attempt with zero marks. 0 = record only." error={error('max_violations')}>
+                description="Questions are hidden unless the student is in full screen. After pressing Esc the student has 5 seconds to return, otherwise malpractice is booked." />
+              <Field label="Violations before automatic malpractice" hint="Switching tab or window, or opening the examination twice. 1 = no warnings: the first violation (Alt+Tab included) closes the attempt with zero marks. 0 = record only, also for Esc." error={error('max_violations')}>
                 <Input type="number" min={0} max={20} value={form.max_violations} onChange={(e) => set('max_violations', e.target.value)} className="max-w-[8rem]" invalid={!!error('max_violations')} />
               </Field>
               <Switch checked={form.shuffle_questions} onChange={(v) => set('shuffle_questions', v)} label="Random question order" description="Each student gets the questions in a different order." />

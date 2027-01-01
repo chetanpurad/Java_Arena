@@ -291,14 +291,14 @@ def record_violation(attempt, kind, ip=None):
         locked = ExamAttempt.objects.select_for_update().get(pk=attempt.pk)
         # Collapse bursts: one physical action often fires several browser events.
         recent = locked.violations.filter(counted=True, created_at__gte=timezone.now() - timedelta(seconds=2)).exists()
-        if counted and recent:
+        if counted and recent and kind not in ExamViolation.FINAL:
             return locked.tab_switch_count, exam.max_violations, False
         ExamViolation.objects.create(attempt=locked, kind=kind, counted=counted, ip_address=ip)
         if counted:
             locked.tab_switch_count += 1
             locked.save(update_fields=['tab_switch_count'])
         count = locked.tab_switch_count
-    terminated = bool(exam.max_violations) and count >= exam.max_violations
+    terminated = bool(exam.max_violations) and (count >= exam.max_violations or kind in ExamViolation.FINAL)
     if terminated:
         ExamAttempt.objects.filter(pk=attempt.pk).update(
             malpractice=True,

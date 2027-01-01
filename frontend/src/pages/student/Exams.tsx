@@ -231,8 +231,8 @@ export default function Exams() {
                 <li>The timer starts when you begin and is controlled by the server. It keeps running if you close the page.</li>
                 <li>Your answers are saved automatically. If your connection drops, reopen the examination to continue.</li>
                 <li>The examination is submitted automatically when time runs out{' '}(or when the examination window closes at {formatDate(selected.end_at)}).</li>
-                {selected.require_fullscreen && <li>The examination runs in <strong>full-screen mode</strong>. Questions are hidden whenever you leave full screen.</li>}
-                <li>Leaving full screen, switching tabs or windows, or opening the examination twice is recorded as a violation and shown to your faculty.</li>
+                {selected.require_fullscreen && <li>The examination runs in <strong>full-screen mode</strong>. Do not press Esc: if you leave full screen you have <strong>5 seconds</strong> to return{selected.max_violations > 0 ? ', otherwise the examination is closed, booked as malpractice and given zero marks' : ', otherwise it is recorded as a violation'}.</li>}
+                <li>Switching tabs or windows, or opening the examination twice, is recorded as a violation and shown to your faculty.</li>
                 {selected.max_violations === 1 && <li><strong>There are no warnings.</strong> The first violation, including pressing Alt+Tab, closes the examination, books it as malpractice and gives you zero marks.</li>}
                 {selected.max_violations > 1 && <li>After <strong>{selected.max_violations}</strong> violations the examination is closed, booked as malpractice and given zero marks.</li>}
                 <li>Copy, paste, right-click and developer tools are disabled. Signing in on another device signs this one out.</li>

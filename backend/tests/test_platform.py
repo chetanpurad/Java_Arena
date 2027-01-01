@@ -647,7 +647,7 @@ class ExamTests(Base):
         c.put(f'/api/exams/attempts/{attempt_id}/answers/{self.eq_mcq.id}/', {'selected_options': [self.right.id]}, format='json')
         minor = c.post(f'/api/exams/attempts/{attempt_id}/event/', {'type': 'copy_paste'}, format='json').json()
         self.assertEqual((minor['violations'], minor['terminated']), (0, False))            # logged, not counted
-        first = c.post(f'/api/exams/attempts/{attempt_id}/event/', {'type': 'fullscreen_exit'}, format='json').json()
+        first = c.post(f'/api/exams/attempts/{attempt_id}/event/', {'type': 'multiple_tabs'}, format='json').json()
         burst = c.post(f'/api/exams/attempts/{attempt_id}/event/', {'type': 'window_blur'}, format='json').json()
         self.assertEqual((first['violations'], burst['violations'], burst['terminated']), (1, 1, False))  # burst collapsed
         from exams.models import ExamViolation
@@ -664,7 +664,7 @@ class ExamTests(Base):
         self.assertEqual(self.client_for(self.other).post(f'/api/exams/attempts/{attempt_id}/event/', {}, format='json').status_code, 404)
         f = self.client_for(self.faculty)
         detail = f.get(f'/api/exams/faculty/attempts/{attempt_id}/').json()
-        self.assertEqual([v['kind'] for v in detail['violations']], ['copy_paste', 'fullscreen_exit', 'tab_switch'])
+        self.assertEqual([v['kind'] for v in detail['violations']], ['copy_paste', 'multiple_tabs', 'tab_switch'])
         self.assertTrue(f.get(f'/api/exams/faculty/{exam.id}/results/').json()['attempts'][0]['malpractice'])
         self.assertEqual(c.patch(f'/api/exams/faculty/attempts/{attempt_id}/', {'malpractice': False}, format='json').status_code, 403)
         self.assertEqual(c.post(f'/api/exams/{exam.id}/start/').status_code, 403)          # no attempts left while booked
@@ -684,6 +684,20 @@ class ExamTests(Base):
         self.assertEqual(f.patch(f'/api/exams/faculty/attempts/{new_id}/', {'malpractice': False}, format='json').status_code, 400)
         booked = f.patch(f'/api/exams/faculty/attempts/{new_id}/', {'malpractice': True, 'note': 'phone'}, format='json').json()
         self.assertEqual((booked['malpractice'], Decimal(booked['score']), booked['passed']), (True, Decimal('0'), False))
+
+    def test_leaving_full_screen_books_malpractice_only_when_the_countdown_runs_out(self):
+        for limit, booked in ((1, True), (5, True), (0, False)):           # 0 = violations are only recorded
+            exam = self.exam(max_violations=limit)
+            c = self.client_for(self.student)
+            attempt_id = c.post(f'/api/exams/{exam.id}/start/').json()['attempt_id']
+            send = lambda kind: c.post(f'/api/exams/attempts/{attempt_id}/event/', {'type': kind}, format='json').json()
+            for _ in range(2):                                            # Esc, and back in time
+                self.assertEqual(send('fullscreen_exit'), {'violations': 0, 'limit': limit, 'terminated': False})
+            if limit == 5:
+                send('window_blur')                                       # a violation just before must not hide the next one
+            self.assertEqual(send('fullscreen_timeout')['terminated'], booked)
+            attempt = ExamAttempt.objects.get(pk=attempt_id)
+            self.assertEqual((attempt.malpractice, attempt.status), (booked, 'auto_submitted' if booked else 'in_progress'))
 
     def test_malpractice_result_is_final_at_once_without_running_java(self):
         exam = self.exam(max_violations=1, results_released=False)

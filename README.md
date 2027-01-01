@@ -82,7 +82,7 @@ node scripts\ui_smoke.mjs                                   # loads every screen
 - Every API endpoint checks the role on the server. The route guards in the web app are only for navigation.
 - Hidden test cases, MCQ answers and explanations are excluded from all student responses. Answer review is released per examination by faculty.
 - Examination deadlines are enforced by the server; the browser timer is a display.
-- Examinations run in full-screen mode. Leaving full screen or switching tab / window (for example Alt+Tab) is recorded by the server; by default the first violation closes the attempt, books it as malpractice and sets the score to zero. Faculty can book or clear malpractice manually. A browser cannot physically disable Alt+Tab; it can only detect and penalise it.
+- Examinations run in full-screen mode. A student who leaves it (Esc) has 5 seconds to return; otherwise the attempt is closed as malpractice. Switching tab / window (for example Alt+Tab) is recorded by the server; by default the first violation closes the attempt, books it as malpractice and sets the score to zero. Faculty can book or clear malpractice manually. A browser cannot physically disable Alt+Tab; it can only detect and penalise it.
 - Faculty actions (content, questions, examinations, student accounts) are written to an audit log, visible under Settings.
 - Output comparison: line endings are normalised, trailing whitespace on each line and trailing blank lines are ignored; everything else must match exactly.
 

@@ -49,7 +49,10 @@ interface AttemptState {
   questions?: Question[];
 }
 
-type ViolationKind = 'fullscreen_exit' | 'tab_switch' | 'window_blur' | 'copy_paste' | 'context_menu' | 'shortcut' | 'multiple_tabs';
+/** Seconds to come back after leaving full screen (Esc) before malpractice is booked. */
+const RETURN_SECONDS = 5;
+
+type ViolationKind = 'fullscreen_exit' | 'fullscreen_timeout' | 'tab_switch' | 'window_blur' | 'copy_paste' | 'context_menu' | 'shortcut' | 'multiple_tabs';
 const fullscreenSupported = () => typeof document !== 'undefined' && !!document.documentElement.requestFullscreen && document.fullscreenEnabled !== false;
 const exitFullscreen = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined); };
 
@@ -135,6 +138,10 @@ export default function ExamAttempt() {
   const [celebrate, setCelebrate] = useState<number | null>(null);
   const [watchIntro, setWatchIntro] = useState<'waiting' | 'playing' | 'done'>('waiting');      // "Monitoring is on" screen
   const [alarm, setAlarm] = useState(0);      // red flash each time a violation is recorded
+  const [returnIn, setReturnIn] = useState<number | null>(null);      // countdown after leaving full screen; 0 = too late
+  const leftAt = useRef<number | null>(null);
+  const tooLate = useRef(false);
+  const leftKey = `${storageKey}:left`;      // remembered, so closing or refreshing the page does not stop the countdown
   const queue = useRunQueue();
   const armed = useRef(false);            // proctoring starts once the student has entered the examination
   const lastMinor = useRef<Record<string, number>>({});
@@ -287,6 +294,15 @@ export default function ExamAttempt() {
   const needFullscreen = !!attempt.data?.exam?.require_fullscreen && fullscreenSupported();
   const limit = attempt.data?.exam?.max_violations ?? 0;
 
+  const closeForMalpractice = useCallback(async () => {
+    closed.current = true;
+    localStorage.removeItem(storageKey);
+    localStorage.removeItem(leftKey);
+    toast.error('Malpractice booked. The examination has been closed with zero marks.');
+    const state = await api.get<AttemptState>(`/api/exams/attempts/${attemptId}/`);
+    if (state.result) setFinished(state.result);
+  }, [attemptId, storageKey, leftKey]);
+
   const report = useCallback(async (kind: ViolationKind) => {
     if (closed.current || !armed.current) return;
     const minor = kind === 'copy_paste' || kind === 'context_menu' || kind === 'shortcut';
@@ -296,14 +312,10 @@ export default function ExamAttempt() {
     try {
       const res = await api.post<{ violations: number; limit: number; terminated: boolean }>(`/api/exams/attempts/${attemptId}/event/`, { type: kind });
       setViolations(res.violations);
+      if (kind === 'fullscreen_exit') return;      // only noted for faculty: the countdown decides
       setAlarm((n) => n + 1);
-      if (res.terminated) {
-        closed.current = true;
-        localStorage.removeItem(storageKey);
-        toast.error('Malpractice booked. The examination has been closed with zero marks.');
-        const state = await api.get<AttemptState>(`/api/exams/attempts/${attemptId}/`);
-        if (state.result) setFinished(state.result);
-      } else if (minor) {
+      if (res.terminated) await closeForMalpractice();
+      else if (minor) {
         toast.warning(kind === 'copy_paste' ? 'Copy and paste are disabled during the examination.' : 'That action is disabled during the examination.');
       } else {
         toast.warning(res.limit
@@ -311,7 +323,46 @@ export default function ExamAttempt() {
           : 'You left the examination screen. This has been recorded and is visible to your faculty.');
       }
     } catch { /* offline: the next violation will be reported when the connection returns */ }
-  }, [attemptId, storageKey]);
+  }, [attemptId, closeForMalpractice]);
+
+  /** The student did not come back in time. Repeated until the server has answered. */
+  const returnedTooLate = useCallback(async () => {
+    if (tooLate.current || closed.current) return;
+    tooLate.current = true;
+    setReturnIn(0);
+    while (!closed.current) {
+      try {
+        const res = await api.post<{ violations: number; terminated: boolean }>(`/api/exams/attempts/${attemptId}/event/`, { type: 'fullscreen_timeout' });
+        setViolations(res.violations);
+        if (res.terminated) { await closeForMalpractice(); return; }
+        break;      // this examination only records violations
+      } catch (e) {
+        if (closed.current) { attempt.refetch(); return; }
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) break;
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+    localStorage.removeItem(leftKey);
+    leftAt.current = null;
+    tooLate.current = false;
+    setReturnIn(null);
+  }, [attemptId, closeForMalpractice, leftKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const counting = returnIn !== null && returnIn > 0;
+  useEffect(() => {
+    if (!counting) return;
+    const t = setInterval(() => {
+      if (leftAt.current === null || closed.current) return;
+      const seconds = RETURN_SECONDS - (performance.now() - leftAt.current) / 1000;
+      if (seconds <= 0) returnedTooLate();
+      else setReturnIn(Math.ceil(seconds));
+    }, 100);
+    return () => clearInterval(t);
+  }, [counting, returnedTooLate]);
+  // The page was closed or refreshed during the countdown.
+  useEffect(() => {
+    if (attempt.data?.status === 'in_progress' && localStorage.getItem(leftKey) && leftAt.current === null) returnedTooLate();
+  }, [attempt.data?.status, leftKey, returnedTooLate]);
 
   const enterFullscreen = useCallback(async () => {
     try {
@@ -328,8 +379,20 @@ export default function ExamAttempt() {
     const onFullscreen = () => {
       const on = !!document.fullscreenElement;
       setIsFullscreen(on);
-      if (on) armed.current = true;
-      else report('fullscreen_exit');
+      if (on) {
+        armed.current = true;
+        if (tooLate.current) return;
+        leftAt.current = null;
+        localStorage.removeItem(leftKey);
+        setReturnIn(null);
+      } else if (armed.current && !closed.current && !tooLate.current) {
+        leftAt.current = performance.now();
+        localStorage.setItem(leftKey, '1');
+        setConfirm(false);
+        setCelebrate(null);
+        setReturnIn(RETURN_SECONDS);
+        report('fullscreen_exit');
+      }
     };
     const onVisibility = () => document.hidden && report('tab_switch');
     const onBlur = () => report('window_blur');
@@ -410,7 +473,7 @@ export default function ExamAttempt() {
   const answeredCount = questions.filter((x) => isAnswered(x, answers[x.id])).length;
   const reviewCount = questions.filter((x) => answers[x.id].marked_for_review).length;
   const left = remaining ?? 0;
-  const gated = needFullscreen && !isFullscreen;
+  const gated = (needFullscreen && !isFullscreen) || returnIn === 0;
   // Coding questions get the whole width: the question list moves behind the grid button.
   const wide = q.type === 'coding';
 
@@ -529,16 +592,34 @@ export default function ExamAttempt() {
         </div>
       )}
 
-      {gated ? (
+      {gated && returnIn !== null ? (
+        <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto bg-danger-soft/40 p-4">
+          <Card className="w-full max-w-lg animate-scale-in border-danger p-8 text-center" role="alertdialog" aria-label="You left full screen">
+            {returnIn > 0 ? (<>
+              <h2 className="text-2xl font-extrabold">You left full screen</h2>
+              <div key={returnIn} role="timer" aria-live="assertive" className="pop tabular mx-auto mt-5 grid h-32 w-32 place-items-center rounded-full border-4 border-danger text-7xl font-extrabold text-danger">{returnIn}</div>
+              <p className="mt-5 text-sm text-dim">{limit > 0
+                ? <>Return within <strong className="text-fg">{RETURN_SECONDS} seconds</strong>. Otherwise the examination is closed, booked as <strong className="text-danger">malpractice</strong> and given zero marks.</>
+                : <>Return within <strong className="text-fg">{RETURN_SECONDS} seconds</strong>. Otherwise this is recorded as a violation and shown to your faculty.</>}</p>
+              <Button autoFocus variant="accent" size="lg" icon={Maximize} className="mt-6 w-full" onClick={enterFullscreen}>Return to full screen</Button>
+            </>) : (<>
+              <ShieldAlert className="mx-auto h-10 w-10 text-danger" />
+              <h2 className="mt-4 text-2xl font-extrabold">You did not return in time</h2>
+              <p className="mt-2 flex items-center justify-center gap-2 text-sm text-dim"><Spinner className="h-4 w-4" />Reporting this to your faculty...</p>
+            </>)}
+          </Card>
+        </div>
+      ) : gated ? (
         <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto p-4">
           <Card className="w-full max-w-lg animate-scale-in p-8">
             <ShieldSpin size={56} className="mb-2" />
             <h2 className="mt-4 text-2xl font-extrabold">{armed.current ? 'Return to full screen to continue' : 'This examination runs in full screen'}</h2>
             <p className="mt-1.5 text-sm text-dim">
-              {armed.current ? 'You left full-screen mode. This has been recorded. The timer is still running.' : 'The questions appear once you enter full-screen mode. The timer has already started.'}
+              {armed.current ? 'You left full-screen mode and did not return in time. This has been recorded. The timer is still running.' : 'The questions appear once you enter full-screen mode. The timer has already started.'}
             </p>
             <ul className="stagger mt-5 space-y-2 text-[0.8125rem] text-dim">
-              <li className="flex gap-2"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />Leaving full screen, switching tabs or windows, and opening this examination twice are recorded as violations.</li>
+              <li className="flex gap-2"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />Switching tabs or windows, and opening this examination twice, are recorded as violations.</li>
+              <li className="flex gap-2"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" /><span><strong>Do not press Esc.</strong> If you leave full screen you have {RETURN_SECONDS} seconds to return{limit > 0 ? ', otherwise malpractice is booked' : ''}.</span></li>
               <li className="flex gap-2"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />Copy, paste, right-click and developer tools are disabled.</li>
               {limit > 0 && <li className="flex gap-2"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
                 <span>{limit === 1
