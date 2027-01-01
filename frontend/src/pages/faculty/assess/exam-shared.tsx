@@ -1,11 +1,11 @@
 /** Building blocks used only by the examination editor / results pages. */
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Check, ListChecks, Plus, Users } from 'lucide-react';
+import { Check, ListChecks, PenLine, Plus, RefreshCw, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import type { User } from '@/lib/auth';
 import { difficultyTone, SECTIONS, SEMESTERS } from '@/lib/utils';
-import { Badge, Button, Card, CardHeader, Checkbox, EmptyState, Modal, QueryState, SearchInput, Select, SkeletonRows, Tabs } from '@/components/ui';
+import { Badge, Button, Card, CardHeader, Checkbox, EmptyState, IconButton, Modal, QueryState, SearchInput, Select, SkeletonRows, Tabs } from '@/components/ui';
 import {
   DIFFICULTIES, keys, useDebounced, useTopicOptions, type CodingProblem, type Difficulty, type Mcq, type Paged, type StudentRef,
 } from './shared';
@@ -25,11 +25,11 @@ export function QuestionPicker({ selected, onAdd }: { selected: PickedQuestion[]
   const topics = useTopicOptions();
   const params = { search: debounced, topic, difficulty };
   const mcqs = useQuery({
-    queryKey: [...keys.mcq, 'picker', params], enabled: tab === 'mcq',
+    queryKey: [...keys.mcq, 'picker', params], enabled: tab === 'mcq', refetchOnWindowFocus: 'always',
     queryFn: () => api.get<Mcq[]>('/api/questions/faculty/mcq/', params),
   });
   const coding = useQuery({
-    queryKey: [...keys.coding, 'picker', params], enabled: tab === 'coding',
+    queryKey: [...keys.coding, 'picker', params], enabled: tab === 'coding', refetchOnWindowFocus: 'always',
     queryFn: () => api.get<CodingProblem[]>('/api/questions/faculty/coding/', params),
   });
   const has = (type: 'mcq' | 'coding', id: number) => selected.some((s) => s.type === type && s.id === id);
@@ -56,9 +56,15 @@ export function QuestionPicker({ selected, onAdd }: { selected: PickedQuestion[]
 
   return (
     <Card className="overflow-hidden">
-      <CardHeader title="Question bank" description="Add MCQs and coding problems to this examination." />
+      <CardHeader title="Question bank" description="Press Add to put a question into this examination."
+        action={<>
+          <IconButton icon={RefreshCw} label="Show newly written questions" onClick={() => { mcqs.refetch(); coding.refetch(); }} />
+          <a href={tab === 'mcq' ? '/faculty/question-bank/new' : '/faculty/problems/new'} target="_blank" rel="noreferrer"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-strong px-3 text-[0.8125rem] font-semibold hover:bg-subtle">
+            <PenLine className="h-4 w-4" />{tab === 'mcq' ? 'Write a new MCQ' : 'Write a new coding question'}</a>
+        </>} />
       <div className="space-y-3 border-b px-5 py-3">
-        <Tabs value={tab} onChange={setTab} tabs={[{ value: 'mcq', label: 'MCQ' }, { value: 'coding', label: 'Coding' }]} />
+        <Tabs value={tab} onChange={setTab} tabs={[{ value: 'mcq', label: 'MCQ' }, { value: 'coding', label: 'Coding questions' }]} />
         <div className="grid gap-2 sm:grid-cols-3">
           <SearchInput value={search} onChange={setSearch} placeholder="Search questions..." />
           <Select value={topic} onChange={(e) => setTopic(e.target.value)} aria-label="Filter by topic">

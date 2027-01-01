@@ -112,6 +112,11 @@
 .page-in { animation: page-in 480ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; transform-origin: 50% 0; }
 @keyframes title-in { from { opacity: 0; transform: perspective(700px) rotateX(-70deg) translateY(10px); } to { opacity: 1; transform: none; } }
 .title-in { animation: title-in 620ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; transform-origin: 50% 100%; }
+/* Examination editor: each step slides in from the side you are going to. */
+@keyframes slide-next { from { opacity: 0; transform: translateX(56px); } to { opacity: 1; transform: none; } }
+@keyframes slide-back { from { opacity: 0; transform: translateX(-56px); } to { opacity: 1; transform: none; } }
+.slide-next { animation: slide-next 360ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.slide-back { animation: slide-back 360ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
 @keyframes row-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .row-in { animation: row-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
 .row-in:nth-child(2) { animation-delay: 40ms; } .row-in:nth-child(3) { animation-delay: 80ms; } .row-in:nth-child(4) { animation-delay: 120ms; }

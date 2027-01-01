@@ -3,12 +3,12 @@
  * colour and behaviour stay consistent across the faculty and student portals.
  */
 import {
-  forwardRef, useEffect, useId, useRef, useState,
+  forwardRef, useEffect, useId, useLayoutEffect, useRef, useState,
   type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
   type TextareaHTMLAttributes, type HTMLAttributes, type TdHTMLAttributes, type ThHTMLAttributes,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, ChevronLeft, ChevronRight, Loader2, Search, X, type LucideIcon } from 'lucide-react';
+import { CircleAlert, AlertTriangle, ChevronLeft, ChevronRight, Loader2, Search, X, type LucideIcon } from 'lucide-react';
 import { cn, initials, type Tone } from '@/lib/utils';
 import { errorMessage } from '@/lib/api';
 import { CountUp, magnetHandlers, tiltHandlers } from './motion';
@@ -124,19 +124,22 @@ export function IconButton({ icon: Icon, label, className, ...rest }: ButtonHTML
 const controlBase = 'w-full rounded-md border border-strong bg-surface px-3 text-sm text-fg transition-colors placeholder:text-faint ' +
   'focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/20 disabled:cursor-not-allowed disabled:bg-subtle disabled:opacity-70';
 
+/** A control with a mistake in it. */
+const invalidControl = 'border-danger bg-danger-soft/40 ring-2 ring-danger/30 focus:border-danger focus:ring-danger/30';
+
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }>(
   function Input({ className, invalid, ...rest }, ref) {
-    return <input ref={ref} className={cn(controlBase, 'h-9', invalid && 'border-danger focus:border-danger focus:ring-danger/20', className)} {...rest} />;
+    return <input ref={ref} aria-invalid={invalid || undefined} className={cn(controlBase, 'h-9', invalid && invalidControl, className)} {...rest} />;
   });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement> & { invalid?: boolean; mono?: boolean }>(
   function Textarea({ className, invalid, mono, ...rest }, ref) {
-    return <textarea ref={ref} className={cn(controlBase, 'min-h-[84px] py-2 leading-6', mono && 'font-mono text-[0.8125rem]', invalid && 'border-danger', className)} {...rest} />;
+    return <textarea ref={ref} aria-invalid={invalid || undefined} className={cn(controlBase, 'min-h-[84px] py-2 leading-6', mono && 'font-mono text-[0.8125rem]', invalid && invalidControl, className)} {...rest} />;
   });
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean }>(
   function Select({ className, invalid, children, ...rest }, ref) {
-    return <select ref={ref} className={cn(controlBase, 'h-9 pr-8', invalid && 'border-danger', className)} {...rest}>{children}</select>;
+    return <select ref={ref} aria-invalid={invalid || undefined} className={cn(controlBase, 'h-9 pr-8', invalid && invalidControl, className)} {...rest}>{children}</select>;
   });
 
 export function SearchInput({ value, onChange, placeholder = 'Search...', className }: {
@@ -158,7 +161,7 @@ export function Field({ label, error, hint, required, children, className }: {
     <label className={cn('block', className)}>
       {label && <span className="mb-1.5 block text-[0.8125rem] font-semibold text-fg">{label}{required && <span className="ml-0.5 text-danger">*</span>}</span>}
       {children}
-      {error ? <span className="mt-1.5 block text-xs text-danger">{error}</span>
+      {error ? <span role="alert" className="mt-1.5 flex items-start gap-1.5 text-[0.8125rem] font-medium text-danger"><CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />{error}</span>
         : hint ? <span className="mt-1.5 block text-xs text-faint">{hint}</span> : null}
     </label>
   );
@@ -305,7 +308,7 @@ export function Tabs<T extends string>({ value, onChange, tabs, className }: {
   value: T; onChange: (v: T) => void; tabs: { value: T; label: ReactNode; count?: number }[]; className?: string;
 }) {
   return (
-    <div className={cn('flex gap-1 overflow-x-auto border-b', className)} role="tablist">
+    <div className={cn('flex gap-1 overflow-x-auto overflow-y-hidden border-b', className)} role="tablist">
       {tabs.map((t) => (
         <button key={t.value} role="tab" aria-selected={value === t.value} type="button" onClick={() => onChange(t.value)}
           className={cn('relative -mb-px flex items-center gap-2 whitespace-nowrap border-b-[3px] border-transparent px-3 py-2.5 text-sm font-semibold transition-colors',
@@ -397,25 +400,47 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, description, co
 }
 
 /** Small click-to-open menu (used for row actions and the user menu). */
+/** Opens above everything else on the page, so a table or card around the button cannot cut it off. */
 export function Menu({ trigger, children, align = 'right' }: { trigger: ReactNode; children: (close: () => void) => ReactNode; align?: 'left' | 'right' }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<{ top: number; left: number }>();
+  useLayoutEffect(() => {
+    if (!open || !ref.current || !list.current) return setPlace(undefined);
+    const button = ref.current.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = list.current;
+    const left = align === 'right' ? button.right - width : button.left;
+    const below = button.bottom + 6;
+    setPlace({
+      left: Math.max(8, Math.min(left, window.innerWidth - width - 8)),
+      top: below + height > window.innerHeight - 8 ? Math.max(8, button.top - height - 6) : below,
+    });
+  }, [open, align]);
   useEffect(() => {
     if (!open) return;
-    const away = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const away = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && !list.current?.contains(e.target as Node) && setOpen(false);
+    const moved = () => setOpen(false);
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     document.addEventListener('mousedown', away);
     document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+    window.addEventListener('scroll', moved, true);
+    window.addEventListener('resize', moved);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', esc);
+      window.removeEventListener('scroll', moved, true);
+      window.removeEventListener('resize', moved);
+    };
   }, [open]);
   return (
     <div ref={ref} className="relative inline-block">
       <div onClick={() => setOpen((o) => !o)}>{trigger}</div>
-      {open && (
-        <div className={cn('absolute z-40 mt-1.5 min-w-[11rem] animate-scale-in rounded-xl border border-ink bg-surface p-1.5 shadow-pop', align === 'right' ? 'right-0' : 'left-0')}>
+      {open && createPortal(
+        <div ref={list} data-menu style={place ?? { top: 0, left: 0, visibility: 'hidden' }}
+          className="fixed z-50 min-w-[11rem] animate-scale-in rounded-xl border border-ink bg-surface p-1.5 shadow-pop">
           {children(() => setOpen(false))}
-        </div>
-      )}
+        </div>, document.body)}
     </div>
   );
 }
