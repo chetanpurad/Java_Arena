@@ -167,7 +167,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'login': config('THROTTLE_LOGIN', default='8/min'),
         'password_reset': '5/hour',
-        'register': '10/hour',
+        'register': config('THROTTLE_REGISTER', default='400/hour'),      # a whole college can share one internet address
         'sensitive': '10/min',
         'run': config('THROTTLE_RUN', default='30/min'),
         'submit': config('THROTTLE_SUBMIT', default='12/min'),
