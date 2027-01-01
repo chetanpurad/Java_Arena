@@ -353,8 +353,7 @@ class FacultyExamResultsView(APIView):
             qs = qs.filter(student__section__iexact=section)
         attempts = list(qs.order_by('-score'))
         for a in attempts:
-            if a.evaluated_at is None and a.submitted_at and a.submitted_at < timezone.now() - timedelta(minutes=2):
-                services.ensure_evaluated(a)
+            services.ensure_evaluated(a)
         # Coding answers that lost marks and that no faculty member has looked at yet.
         waiting = {}
         from .models import StudentAnswer
@@ -659,6 +658,7 @@ class StudentAttemptView(APIView):
         if attempt.status == 'in_progress' and attempt.expired:
             attempt = services.finalize(attempt, auto=True)
         if attempt.status != 'in_progress':
+            services.ensure_evaluated(attempt)
             return Response({'status': attempt.status, 'result': student_result(attempt)})
         exam = attempt.exam
         eqs = {eq.id: eq for eq in _loaded_questions(exam)}
@@ -765,7 +765,7 @@ class StudentResultDetailView(APIView):
         attempt = _own_attempt(request, pk)
         if attempt.status == 'in_progress':
             return Response({'detail': 'This attempt is still in progress.'}, status=409)
-        services.ensure_evaluated(attempt) if attempt.submitted_at < timezone.now() - timedelta(minutes=2) else None
+        services.ensure_evaluated(attempt)
         data = student_result(attempt)
         released = attempt.exam.results_released
         review = released and attempt.exam.allow_review

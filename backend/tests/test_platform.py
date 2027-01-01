@@ -11,7 +11,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import Department, User, PasswordResetToken
-from exams import services
+from exams import precheck, services
 from exams.models import Exam, ExamQuestion, ExamAttempt
 from learning.models import Topic
 from questions.models import Question, TestCase as Case, CodeTemplate, MCQQuestion, MCQOption
@@ -35,6 +35,7 @@ def fake_runner(outputs=None, compile_ok=True):
 class Base(TestCase):
     def setUp(self):
         cache.clear()
+        precheck.clear()
         self.dept = Department.objects.create(name='Computer Science', code='CSE')
         self.faculty = self.make('fac@x.edu', 'faculty')
         self.student = self.make('stu@x.edu', 'student', roll_number='USN1', semester=3, section='A')
@@ -683,6 +684,52 @@ class ExamTests(Base):
         self.assertEqual(f.patch(f'/api/exams/faculty/attempts/{new_id}/', {'malpractice': False}, format='json').status_code, 400)
         booked = f.patch(f'/api/exams/faculty/attempts/{new_id}/', {'malpractice': True, 'note': 'phone'}, format='json').json()
         self.assertEqual((booked['malpractice'], Decimal(booked['score']), booked['passed']), (True, Decimal('0'), False))
+
+    def test_malpractice_result_is_final_at_once_without_running_java(self):
+        exam = self.exam(max_violations=1, results_released=False)
+        c = self.client_for(self.student)
+        attempt_id = c.post(f'/api/exams/{exam.id}/start/').json()['attempt_id']
+        c.put(f'/api/exams/attempts/{attempt_id}/answers/{self.eq_code.id}/', {'code': 'class Main{}'}, format='json')
+        with fake_runner() as runner, self.captureOnCommitCallbacks() as later:
+            self.assertTrue(c.post(f'/api/exams/attempts/{attempt_id}/event/', {'type': 'tab_switch'}, format='json').json()['terminated'])
+        self.assertEqual((runner.call_count, later), (0, []))
+        result = c.get(f'/api/exams/attempts/{attempt_id}/').json()['result']
+        self.assertEqual((result['evaluated'], result['malpractice']), (True, True))
+        # Booked by faculty while the code is still waiting to be judged: also final at once.
+        d = self.client_for(self.other)
+        second = d.post(f'/api/exams/{exam.id}/start/').json()['attempt_id']
+        d.post(f'/api/exams/attempts/{second}/submit/')
+        self.client_for(self.faculty).patch(f'/api/exams/faculty/attempts/{second}/', {'malpractice': True}, format='json')
+        self.assertIsNotNone(ExamAttempt.objects.get(pk=second).evaluated_at)
+
+    def test_code_checked_during_the_examination_is_not_run_again_at_submission(self):
+        from exams.models import StudentAnswer
+        exam = self.exam()
+        c, d = self.client_for(self.student), self.client_for(self.other)
+        ids = [x.post(f'/api/exams/{exam.id}/start/').json()['attempt_id'] for x in (c, d)]
+        save = lambda x, i, code: x.put(f'/api/exams/attempts/{i}/answers/{self.eq_code.id}/', {'code': code}, format='json')
+        save(c, ids[0], 'class Main{}')
+        answer = StudentAnswer.objects.get(attempt_id=ids[0], exam_question=self.eq_code)
+        outputs = {'1 2': '3', '2 2': '4', 'SECRET-IN': 'SECRET-OUT'}
+        with fake_runner(outputs) as runner:
+            self.assertTrue(precheck.check(answer.pk))
+            self.assertEqual(runner.call_count, 1)
+            answer.refresh_from_db()
+            self.assertEqual((answer.submission_id, answer.awarded_marks), (None, 0))      # nothing is recorded early
+            c.post(f'/api/exams/attempts/{ids[0]}/submit/')
+            services.evaluate_coding(ExamAttempt.objects.get(pk=ids[0]))
+            self.assertEqual(runner.call_count, 1)                                         # the result was ready
+            first = ExamAttempt.objects.get(pk=ids[0])
+            self.assertEqual((first.score, first.evaluated_at is not None), (Decimal('10.00'), True))
+            self.assertFalse(precheck.check(answer.pk))                                    # submitted: nothing more to do
+            # Different code, and the same code after the test cases were changed, are judged afresh.
+            save(d, ids[1], 'class Main{ }')
+            d.post(f'/api/exams/attempts/{ids[1]}/submit/')
+            services.evaluate_coding(ExamAttempt.objects.get(pk=ids[1]))
+            self.assertEqual(runner.call_count, 2)
+            Case.objects.filter(question=self.problem, is_hidden=True).update(expected_output='OTHER')
+            self.assertEqual(precheck.judge_code(Question.objects.get(pk=self.problem.pk), 'class Main{}').verdict, 'Wrong Answer')
+            self.assertEqual(runner.call_count, 3)
 
     def test_student_has_one_active_session(self):
         first, second = APIClient(), APIClient()

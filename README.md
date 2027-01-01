@@ -16,6 +16,8 @@ JavaArena evolved from the CodeArena project (Django + React). The Django apps `
 | Code runner | `runner/` | Small Python service that runs each submission in a throw-away Docker container (Java 21) |
 | Database | | PostgreSQL via `DATABASE_URL`; a local SQLite file when it is not set |
 
+**Marks are prepared during the examination.** `backend/exams/precheck.py` judges saved code in the background while students are still writing, so most results are ready at submission. Nothing is recorded or shown before the student submits. An attempt booked for malpractice is final at once (zero marks) and is never judged. Set `PRECHECK_EXAM_CODE=False` to switch the early check off.
+
 **Run Code runs on the student's own computer.** `frontend/src/lib/java` contains a Java compiler that works inside the browser (TeaVM, see `vendor/NOTICE.md`), so a whole class can press Run without loading the server. The server runs the program instead when the browser cannot, and checks it again when the browser's answer may differ from real Java (crashes, `HashMap` order and similar). Submissions and examination marks always come from real Java on the server. After changing a file in `lib/java/runtime`, run `node scripts/build_browser_java.mjs`.
 
 Student code is never executed in the API process. The API sends the source and test inputs to the runner, which starts one container per request with no network, a read-only filesystem, memory / CPU / process / output limits and a non-root user, then removes it. Expected outputs never leave the API; hidden test cases are never sent to the browser.

@@ -196,6 +196,8 @@ RUNNER_URL = config('RUNNER_URL', default='http://127.0.0.1:8090').rstrip('/')
 RUNNER_SECRET = config('RUNNER_SECRET', default='dev-runner-secret' if DEBUG else '')
 ENABLED_LANGUAGES = ['java']
 MAX_SOURCE_BYTES = 64 * 1024
+# Judge examination code in the background while students are still writing (see exams/precheck.py).
+PRECHECK_EXAM_CODE = config('PRECHECK_EXAM_CODE', default=True, cast=bool)
 
 # ---- Logging -----------------------------------------------------------------------------
 LOGGING = {

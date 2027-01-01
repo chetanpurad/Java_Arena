@@ -59,7 +59,7 @@ function Finished({ attemptId, initial }: { attemptId: string; initial: Result }
   const poll = useQuery({
     queryKey: ['attempt-result', attemptId], initialData: initial,
     queryFn: async () => (await api.get<AttemptState>(`/api/exams/attempts/${attemptId}/`)).result ?? initial,
-    refetchInterval: (q) => (q.state.data?.evaluated || q.state.data?.released === false ? false : 4000),
+    refetchInterval: (q) => (q.state.data?.evaluated || q.state.data?.malpractice || q.state.data?.released === false ? false : 1500),
   });
   const r = poll.data;
   const awaited = r.released === false && !r.malpractice;
@@ -85,7 +85,7 @@ function Finished({ attemptId, initial }: { attemptId: string; initial: Result }
               <span className="font-semibold text-fg">Your answers are safely submitted</span>
               <span>Marks and result will be shown here once your faculty releases them.</span>
             </div>
-          ) : r.evaluated ? (<>
+          ) : r.evaluated || r.malpractice ? (<>
             <div className="tabular text-3xl font-semibold">{num(r.score ?? '0')}<span className="text-lg font-normal text-faint"> / {num(r.total_marks)}</span></div>
             <div className="mt-2">{r.malpractice ? <Badge tone="danger" dot>Malpractice - zero marks</Badge>
               : <Badge tone={r.passed ? 'success' : 'danger'} dot>{r.passed ? 'Passed' : 'Not passed'}</Badge>}</div>

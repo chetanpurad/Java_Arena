@@ -9,6 +9,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from submissions import judge
+from . import precheck
 from .models import Exam, ExamAttempt, ExamRetake, StudentAnswer
 
 log = logging.getLogger('javaarena.exams')
@@ -80,6 +81,10 @@ def finalize(attempt: ExamAttempt, auto=False):
         locked.save(update_fields=['status', 'submitted_at'])
     attempt.status, attempt.submitted_at = locked.status, locked.submitted_at
     score_mcqs(locked)
+    if locked.malpractice:
+        # Zero marks whatever the code does: the result is final now, nothing has to be judged.
+        _total(locked, evaluated=True)
+        return locked
     # Start after the surrounding transaction (if any) commits so the worker sees the data.
     transaction.on_commit(
         lambda: threading.Thread(target=_evaluate_coding_thread, args=(locked.pk,), daemon=True).start())
@@ -91,6 +96,7 @@ def score_mcqs(attempt):
     eqs = {q.id: q for q in exam.exam_questions.select_related('mcq').prefetch_related('mcq__options')}
     answers = {a.exam_question_id: a for a in attempt.answers.all()}
     correct = wrong = 0
+    scored = []
     for eq in eqs.values():
         if not eq.mcq_id:
             continue
@@ -98,9 +104,11 @@ def score_mcqs(attempt):
         if not ans:
             continue
         ans.is_correct, ans.awarded_marks = _score_mcq(ans, eq, exam.negative_marks)
-        ans.save(update_fields=['is_correct', 'awarded_marks'])
+        scored.append(ans)
         correct += ans.is_correct is True
         wrong += ans.is_correct is False
+    # One database round trip for all of them: the database is on another computer.
+    StudentAnswer.objects.bulk_update(scored, ['is_correct', 'awarded_marks'])
     attempt.mcq_correct, attempt.mcq_wrong = correct, wrong
     attempt.save(update_fields=['mcq_correct', 'mcq_wrong'])
     _total(attempt)
@@ -156,7 +164,7 @@ def _repair_and_judge(question, code, compile_output):
             return fixes, None
         code = step[0]
         fixes.append(step[1])
-        result = judge.judge_question(question, code, include_hidden=True)
+        result = precheck.judge_code(question, code)
         if result.verdict != 'Compilation Error':
             return fixes, result
         compile_output = result.compile_output
@@ -211,7 +219,7 @@ def evaluate_coding(attempt):
             if ans.submission_id:
                 _auto_mark(ans, eq)                    # judged before these rules existed: mark it again
             else:
-                result = judge.judge_question(eq.coding, ans.code, include_hidden=True)
+                result = precheck.judge_code(eq.coding, ans.code)      # often judged already, during the examination
                 ans.submission = judge.store_submission(attempt.student, eq.coding, ans.code, result, kind='exam')
                 ans.is_correct = result.verdict == 'Accepted'
                 _auto_mark(ans, eq, result)
@@ -224,7 +232,8 @@ def evaluate_coding(attempt):
         # Marks given by faculty on review are never overwritten by the automatic check.
         ans.awarded_marks = ans.auto_marks if ans.manual_marks is None else ans.manual_marks
         ans.save(update_fields=['submission', 'is_correct', 'auto_marks', 'auto_detail', 'awarded_marks'])
-    _total(attempt, evaluated=complete)
+    attempt.refresh_from_db(fields=['malpractice'])        # faculty may have booked it in the meantime
+    _total(attempt, evaluated=complete or attempt.malpractice)
     return complete
 
 
@@ -239,7 +248,11 @@ def _evaluate_coding_thread(attempt_id):
         _evaluating.add(attempt_id)
     try:
         judge.set_context(patient=True)      # evaluation waits its turn; it is never turned away as "busy"
-        evaluate_coding(ExamAttempt.objects.select_related('exam', 'student').get(pk=attempt_id))
+        attempt = ExamAttempt.objects.select_related('exam', 'student').get(pk=attempt_id)
+        if attempt.malpractice:
+            _total(attempt, evaluated=True)
+        else:
+            evaluate_coding(attempt)
     except Exception:
         log.exception('Evaluation failed for attempt %s', attempt_id)
     finally:
@@ -249,9 +262,11 @@ def _evaluate_coding_thread(attempt_id):
 
 
 def ensure_evaluated(attempt):
-    """Re-trigger evaluation for a closed attempt that is still pending (e.g. runner was down)."""
-    if attempt.status != 'in_progress' and attempt.evaluated_at is None:
-        threading.Thread(target=_evaluate_coding_thread, args=(attempt.pk,), daemon=True).start()
+    """Re-trigger evaluation for a closed attempt that is still pending (e.g. the server was restarted)."""
+    if (attempt.status != 'in_progress' and attempt.evaluated_at is None and attempt.pk not in _evaluating
+            and attempt.submitted_at and attempt.submitted_at < timezone.now() - timedelta(seconds=20)):
+        transaction.on_commit(
+            lambda: threading.Thread(target=_evaluate_coding_thread, args=(attempt.pk,), daemon=True).start())
 
 
 def close_expired(queryset):
@@ -314,7 +329,9 @@ def analyse_answer(ans, eq):
     if not sub:
         out['state'] = 'pending'
         out['suggested_marks'] = None
-        out['points'].append('The code has not been checked yet. Use "Re-evaluate" at the top of this page.')
+        out['points'].append('The code was not checked, because this attempt is booked for malpractice and has zero marks.'
+                             if ans.attempt.malpractice else
+                             'The code has not been checked yet. Use "Re-evaluate" at the top of this page.')
         return out
     out['total'] = sub.total_count
     detail = ans.auto_detail or {}
@@ -401,8 +418,8 @@ def withheld_submission_ids(student):
 
 
 def rescore(attempt):
-    """Recompute the total after a malpractice booking is made or cleared."""
-    _total(attempt)
+    """Recompute the total after a malpractice booking is made. Zero marks are final, so nothing is left to evaluate."""
+    _total(attempt, evaluated=attempt.malpractice and attempt.status != 'in_progress' and attempt.evaluated_at is None)
 
 
 def save_answer(attempt, exam_question, data):
@@ -425,4 +442,6 @@ def save_answer(attempt, exam_question, data):
     if 'marked_for_review' in data:
         ans.marked_for_review = bool(data['marked_for_review'])
     ans.save()
+    if exam_question.coding_id and 'code' in data:
+        precheck.note(ans)
     return ans

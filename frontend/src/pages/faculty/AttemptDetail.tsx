@@ -76,7 +76,7 @@ function CodingReview({ q, evaluated, attemptId, locked }: { q: ReviewItem; eval
             Full test-case detail<ExternalLink className="h-3.5 w-3.5" />
           </Link>
         </>) : (
-          <Badge tone="warning"><CircleDashed className="h-3 w-3" />{evaluated ? 'Not evaluated' : 'Not evaluated yet'}</Badge>
+          <Badge tone="warning"><CircleDashed className="h-3 w-3" />{locked ? 'Not checked (malpractice, zero marks)' : evaluated ? 'Not evaluated' : 'Not evaluated yet'}</Badge>
         )}
       </div>
       <div><SectionLabel>Submitted code</SectionLabel><CodeBlockView code={q.code ?? ''} className="max-h-[28rem]" /></div>

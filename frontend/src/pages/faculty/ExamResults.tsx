@@ -42,7 +42,7 @@ export default function ExamResults() {
     queryFn: () => api.get<ResultsData>(`/api/exams/faculty/${id}/results/`, { semester, section: division }),
     placeholderData: (previous) => previous,
     // Coding answers are judged in the background: keep polling until every attempt is evaluated.
-    refetchInterval: (q) => (q.state.data?.attempts.some((a) => !a.evaluated) ? 5000 : false),
+    refetchInterval: (q) => (q.state.data?.attempts.some((a) => !a.evaluated) ? 3000 : false),
   });
   const detail = useQuery({ queryKey: keys.exam(id), queryFn: () => api.get<ExamDetail>(`/api/exams/faculty/${id}/`) });
 
