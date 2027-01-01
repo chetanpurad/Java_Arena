@@ -65,7 +65,7 @@ Seeded demo accounts (password `JavaArena#2026`; change it before real use):
 | Faculty | `faculty@javaarena.local` | `/portal/kletech-staff` (hidden) |
 | Student (signs in with USN) | `01FE25BCS001` | `/login` |
 
-Students register themselves at `/register`. Faculty accounts are created by invitation only: an admin sends an invite from **Faculty Team**. With the default console email backend, password-reset and invitation emails are printed in the API window.
+Students register themselves at `/register`. Faculty accounts are created by invitation only: an admin sends an invite from **Faculty Team**. The admin also chooses what each person can use: **Exams only** (faculty conduct their own MCQ examinations in any subject, students see only examinations and results) or **Allow all**. With the default console email backend, password-reset and invitation emails are printed in the API window.
 
 ## Tests
 

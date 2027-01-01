@@ -4,7 +4,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from .models import Department, FacultyInvite, AuditLog
+from .models import Department, FacultyInvite, AuditLog, PortalSettings
 
 User = get_user_model()
 
@@ -38,7 +38,7 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['id', 'email', 'full_name', 'role', 'is_active', 'department', 'usn',
-                  'semester', 'section', 'designation', 'created_at', 'last_login', 'last_seen_at']
+                  'semester', 'section', 'designation', 'exams_only', 'created_at', 'last_login', 'last_seen_at']
         read_only_fields = fields
 
 
@@ -94,7 +94,7 @@ class StudentWriteSerializer(serializers.ModelSerializer):
         password = validated_data.pop('password')
         if not validated_data.get('dept'):
             validated_data['dept'], _ = Department.objects.get_or_create(code='BCA', defaults={'name': 'Computer Applications'})
-        user = User(role='student', is_approved=True, username=validated_data['email'], **validated_data)
+        user = User(role='student', is_approved=True, exams_only=PortalSettings.get().new_students_exams_only, username=validated_data['email'], **validated_data)
         user.set_password(password)
         user.save()
         return user
@@ -118,7 +118,7 @@ class InviteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = FacultyInvite
-        fields = ['id', 'email', 'full_name', 'department', 'invited_by', 'created_at', 'expires_at', 'status']
+        fields = ['id', 'email', 'full_name', 'department', 'exams_only', 'invited_by', 'created_at', 'expires_at', 'status']
 
     def get_status(self, obj):
         if obj.used_at:

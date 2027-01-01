@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
 import {
@@ -13,10 +14,11 @@ import { CodeBlockView } from '@/components/RichText';
 import {
   DIFFICULTIES, fieldErrors, keys, McqStudentView, newKey, StickyBar, useTopicOptions, useUnsavedWarning, type Difficulty, type Mcq,
 } from './assess/shared';
+import { SubjectInput } from './assess/ImportMcqs';
 
 interface OptionRow { key: string; text: string; is_correct: boolean }
 interface FormState {
-  statement: string; code_snippet: string; explanation: string; difficulty: Difficulty; topic: string;
+  subject: string; statement: string; code_snippet: string; explanation: string; difficulty: Difficulty; topic: string;
   allow_multiple: boolean; is_active: boolean; options: OptionRow[];
 }
 
@@ -24,12 +26,12 @@ const MIN_OPTIONS = 2;
 const MAX_OPTIONS = 8;
 
 const blank = (): FormState => ({
-  statement: '', code_snippet: '', explanation: '', difficulty: 'Easy', topic: '', allow_multiple: false, is_active: true,
+  subject: '', statement: '', code_snippet: '', explanation: '', difficulty: 'Easy', topic: '', allow_multiple: false, is_active: true,
   options: Array.from({ length: 4 }, () => ({ key: newKey(), text: '', is_correct: false })),
 });
 
 const fromMcq = (m: Mcq): FormState => ({
-  statement: m.statement, code_snippet: m.code_snippet, explanation: m.explanation, difficulty: m.difficulty,
+  subject: m.subject, statement: m.statement, code_snippet: m.code_snippet, explanation: m.explanation, difficulty: m.difficulty,
   topic: m.topic ? String(m.topic) : '', allow_multiple: m.allow_multiple, is_active: m.is_active,
   options: m.options.map((o) => ({ key: newKey(), text: o.text, is_correct: o.is_correct })),
 });
@@ -39,6 +41,7 @@ const snapshot = (f: FormState) => JSON.stringify({ ...f, options: f.options.map
 export default function McqEditor() {
   const { id } = useParams();
   const editing = !!id;
+  const examsOnly = !!useAuth().user?.exams_only;
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { options: topics } = useTopicOptions();
@@ -106,7 +109,7 @@ export default function McqEditor() {
   const save = useMutation({
     mutationFn: () => {
       const body = {
-        statement: form.statement.trim(), code_snippet: form.code_snippet, explanation: form.explanation.trim(),
+        subject: form.subject.trim(), statement: form.statement.trim(), code_snippet: form.code_snippet, explanation: form.explanation.trim(),
         difficulty: form.difficulty, topic: form.topic ? Number(form.topic) : null, allow_multiple: form.allow_multiple,
         is_active: form.is_active, options: form.options.map((o) => ({ text: o.text.trim(), is_correct: o.is_correct })),
       };
@@ -153,7 +156,7 @@ export default function McqEditor() {
                 <Field label="Question statement" required error={errors.statement} hint="Wrap text in `backticks` to show it as inline code.">
                   <Textarea value={form.statement} onChange={(e) => set('statement', e.target.value)} rows={4} invalid={!!errors.statement} autoFocus={!editing} />
                 </Field>
-                <Field label="Java code snippet" hint="Optional. Shown below the statement with syntax highlighting." error={errors.code_snippet}>
+                <Field label="Code" hint="Optional, for programming questions. Shown below the statement with syntax highlighting." error={errors.code_snippet}>
                   <Textarea mono value={form.code_snippet} onChange={(e) => set('code_snippet', e.target.value)} rows={5} spellCheck={false}
                     placeholder={'int a = 7, b = 2;\nSystem.out.println(a / b);'} />
                 </Field>
@@ -205,12 +208,13 @@ export default function McqEditor() {
                       {DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}
                     </Select>
                   </Field>
-                  <Field label="Java topic" error={errors.topic}>
+                  <Field label="Subject" error={errors.subject}><SubjectInput value={form.subject} onChange={(v) => set('subject', v)} invalid={!!errors.subject} /></Field>
+                  {!examsOnly && <Field label="Java topic" error={errors.topic}>
                     <Select value={form.topic} onChange={(e) => set('topic', e.target.value)}>
                       <option value="">No topic</option>
                       {topics.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
                     </Select>
-                  </Field>
+                  </Field>}
                 </div>
                 <Switch checked={form.is_active} onChange={(v) => set('is_active', v)} label="Active"
                   description="Inactive questions stay in the bank but are flagged so they are not picked for new examinations." />

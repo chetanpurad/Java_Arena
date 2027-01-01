@@ -8,6 +8,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Download, EyeOff, Lock, Trophy } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError, download, errorMessage } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { cn, formatDate, num, type Tone } from '@/lib/utils';
 import { Badge, Button, Card, CardHeader, EmptyState, Modal, QueryState, SkeletonRows, Table, Tabs, Td, Th, Tr } from '@/components/ui';
 import { CodeBlockView, Prose } from '@/components/RichText';
@@ -21,7 +22,7 @@ export interface TopicOption { id: number; label: string }
 
 export interface McqOption { id?: number; text: string; is_correct: boolean }
 export interface Mcq {
-  id: number; statement: string; code_snippet: string; explanation: string; difficulty: Difficulty;
+  id: number; subject: string; statement: string; code_snippet: string; explanation: string; difficulty: Difficulty;
   topic: number | null; topic_title: string | null; allow_multiple: boolean; is_active: boolean; options: McqOption[]; created_at: string;
 }
 
@@ -41,7 +42,7 @@ export type ExamKind = 'mcq' | 'coding' | 'mixed' | 'empty';
 export type ExamPhase = 'draft' | 'upcoming' | 'active' | 'completed';
 export interface ExamBrief {
   mcq_pick: number; coding_pick: number; pool_count: number;      // question pool: pool_count selected, question_count shown per student
-  id: number; title: string; instructions: string; semester: number | null; section: string; start_at: string; end_at: string;
+  id: number; title: string; subject: string; instructions: string; semester: number | null; section: string; start_at: string; end_at: string;
   duration_minutes: number; total_marks: string | number; passing_marks: string | number; max_attempts: number;
   negative_marks: string | number; kind: ExamKind; phase: ExamPhase; question_count: number;
   results_released: boolean;       // students see marks and pass / fail only when this is on
@@ -157,6 +158,7 @@ export function audienceLabel(exam: { semester: number | null; section: string }
 /** The MCQ bank and the coding problems are two halves of one question bank. */
 export function BankTabs({ active }: { active: 'mcq' | 'coding' }) {
   const navigate = useNavigate();
+  if (useAuth().user?.exams_only) return null;
   return (
     <Tabs className="mb-5" value={active}
       onChange={(v) => v !== active && navigate(v === 'mcq' ? '/faculty/question-bank' : '/faculty/problems')}

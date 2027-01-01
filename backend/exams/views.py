@@ -29,9 +29,14 @@ def exam_qs():
     return Exam.objects.prefetch_related('exam_questions')
 
 
+def own(request, qs, path=''):
+    """Faculty with access to examinations only see and manage the examinations they created."""
+    return qs.filter(**{f'{path}created_by': request.user}) if request.user.exams_only else qs
+
+
 def exam_brief(exam):
     return {
-        'id': exam.id, 'title': exam.title, 'instructions': exam.instructions, 'semester': exam.semester,
+        'id': exam.id, 'title': exam.title, 'subject': exam.subject, 'instructions': exam.instructions, 'semester': exam.semester,
         'section': exam.section, 'start_at': exam.start_at, 'end_at': exam.end_at,
         'duration_minutes': exam.duration_minutes, 'total_marks': exam.total_marks,
         'passing_marks': exam.passing_marks, 'max_attempts': exam.max_attempts,
@@ -85,6 +90,7 @@ def _apply_exam_payload(exam, data, creating):
 
     text('title', 200, required=True)
     text('instructions', 20000)
+    text('subject', 80)
     if 'semester' in data:
         exam.semester = int(data['semester']) if data['semester'] not in (None, '') else None
     if 'section' in data:
@@ -120,10 +126,12 @@ def _apply_exam_payload(exam, data, creating):
         raise ValidationError(errors)
 
 
-def _write_questions(exam, items):
+def _write_questions(exam, items, user):
     if not isinstance(items, list):
         raise ValidationError({'questions': 'Expected a list.'})
     rows, seen = [], set()
+    # Questions that are in the examination already may stay, whoever wrote them.
+    present = {('mcq', q.mcq_id) if q.mcq_id else ('coding', q.coding_id) for q in exam.exam_questions.all()}
     for i, item in enumerate(items):
         kind, qid = item.get('type'), item.get('id')
         if kind not in ('mcq', 'coding') or (kind, qid) in seen:
@@ -133,6 +141,8 @@ def _write_questions(exam, items):
         obj = model.objects.filter(pk=qid).first()
         if obj is None:
             raise ValidationError({'questions': 'A selected question no longer exists.'})
+        if user.exams_only and (kind, qid) not in present and (kind == 'coding' or obj.created_by_id != user.id):
+            raise ValidationError({'questions': 'You can use only the MCQs you added yourself.'})
         # Marks live only on the examination: every selected question must be given marks here.
         if item.get('marks') in (None, ''):
             raise ValidationError({'questions': 'Enter the marks for every selected question.'})
@@ -170,7 +180,7 @@ class FacultyExamsView(APIView):
 
     def get(self, request):
         rows = []
-        for exam in exam_qs():
+        for exam in own(request, exam_qs()):
             row = exam_brief(exam)
             row.update(status=exam.status, attempt_count=exam.attempts.exclude(status='in_progress').count(),
                        allow_review=exam.allow_review)
@@ -182,7 +192,7 @@ class FacultyExamsView(APIView):
         exam = Exam(created_by=request.user)
         _apply_exam_payload(exam, request.data, creating=True)
         exam.save()
-        _write_questions(exam, request.data.get('questions', []))
+        _write_questions(exam, request.data.get('questions', []), request.user)
         _write_assignments(exam, request.data.get('student_ids', []))
         audit(request, 'exam.create', exam)
         return Response(faculty_exam_detail(exam), status=201)
@@ -192,11 +202,11 @@ class FacultyExamDetailView(APIView):
     permission_classes = [IsFaculty]
 
     def get(self, request, pk):
-        return Response(faculty_exam_detail(get_object_or_404(exam_qs(), pk=pk)))
+        return Response(faculty_exam_detail(get_object_or_404(own(request, exam_qs()), pk=pk)))
 
     @transaction.atomic
     def patch(self, request, pk):
-        exam = get_object_or_404(Exam, pk=pk)
+        exam = get_object_or_404(own(request, Exam.objects.all()), pk=pk)
         before = (exam.mcq_pick, exam.coding_pick)
         _apply_exam_payload(exam, request.data, creating=False)
         if (exam.mcq_pick, exam.coding_pick) != before and exam.attempts.exists():
@@ -205,14 +215,14 @@ class FacultyExamDetailView(APIView):
         if 'questions' in request.data:
             if exam.attempts.exists():
                 raise ValidationError({'questions': 'Questions cannot be changed after students have started this examination.'})
-            _write_questions(exam, request.data['questions'])
+            _write_questions(exam, request.data['questions'], request.user)
         if 'student_ids' in request.data:
             _write_assignments(exam, request.data['student_ids'])
         audit(request, 'exam.update', exam, fields=sorted(request.data.keys()))
         return Response(faculty_exam_detail(exam))
 
     def delete(self, request, pk):
-        exam = get_object_or_404(Exam, pk=pk)
+        exam = get_object_or_404(own(request, Exam.objects.all()), pk=pk)
         if exam.attempts.exists() and not request.query_params.get('force'):
             return Response({'detail': 'This examination has student attempts. Deleting it removes their results.'},
                             status=409)
@@ -225,7 +235,7 @@ class FacultyExamPublishView(APIView):
     permission_classes = [IsFaculty]
 
     def post(self, request, pk):
-        exam = get_object_or_404(exam_qs(), pk=pk)
+        exam = get_object_or_404(own(request, exam_qs()), pk=pk)
         publish = bool(request.data.get('publish', True))
         if publish:
             if not exam.exam_questions.exists():
@@ -247,7 +257,7 @@ class FacultyExamPreviewView(APIView):
     permission_classes = [IsFaculty]
 
     def get(self, request, pk):
-        exam = get_object_or_404(exam_qs(), pk=pk)
+        exam = get_object_or_404(own(request, exam_qs()), pk=pk)
         data = exam_brief(exam)
         data['questions'] = [student_question(eq) for eq in _loaded_questions(exam)]
         return Response(data)
@@ -285,7 +295,7 @@ def results_workbook(exam, rows, semester='', section=''):
     division_label = f'Division {section}' if section else (f'Division {exam.section}' if exam.section else 'All divisions')
     heading(1, settings.COLLEGE_NAME, 16)
     heading(2, settings.DEPARTMENT_NAME, 13)
-    heading(3, f'Examination: {exam.title}', 13)
+    heading(3, f'Examination: {exam.title}' + (f' ({exam.subject})' if exam.subject else ''), 13)
     heading(4, f'{semester_label}    |    {division_label}    |    Maximum Marks: {float(exam.total_marks):g}    |    '
                f'Passing Marks: {float(exam.passing_marks):g}', 11)
     heading(5, f'Date: {timezone.localtime(exam.start_at).strftime("%d-%m-%Y")}    |    Duration: {exam.duration_minutes} minutes    |    '
@@ -339,7 +349,7 @@ class FacultyExamResultsView(APIView):
     permission_classes = [IsFaculty]
 
     def get(self, request, pk):
-        exam = get_object_or_404(exam_qs(), pk=pk)
+        exam = get_object_or_404(own(request, exam_qs()), pk=pk)
         services.close_expired(exam.attempts.all())
         # Optional filters: ?semester=3&section=A (section = division). They apply to the table,
         # the summary figures and the Excel export alike.
@@ -452,7 +462,7 @@ class FacultyAttemptDetailView(APIView):
     permission_classes = [IsFaculty]
 
     def get(self, request, pk):
-        a = get_object_or_404(ExamAttempt.objects.select_related('exam', 'student'), pk=pk)
+        a = get_object_or_404(own(request, ExamAttempt.objects.select_related('exam', 'student'), 'exam__'), pk=pk)
         data = attempt_row(a)
         data['exam'] = {'id': a.exam_id, 'title': a.exam.title, 'passing_marks': a.exam.passing_marks}
         data['student'] = {'id': a.student_id, 'full_name': a.student.full_name, 'usn': a.student.roll_number}
@@ -472,7 +482,7 @@ class FacultyAttemptDetailView(APIView):
                                         of its answers, so the student can take the examination again
                                         from the beginning.
         """
-        a = get_object_or_404(ExamAttempt.objects.select_related('exam', 'student'), pk=pk)
+        a = get_object_or_404(own(request, ExamAttempt.objects.select_related('exam', 'student'), 'exam__'), pk=pk)
         if bool(request.data.get('malpractice')):
             a.malpractice = True
             a.malpractice_note = str(request.data.get('note', ''))[:255]
@@ -499,7 +509,7 @@ class FacultyAttemptDetailView(APIView):
 
     def post(self, request, pk):
         """Re-run evaluation of coding answers (e.g. after the runner was unavailable)."""
-        a = get_object_or_404(ExamAttempt.objects.select_related('exam', 'student'), pk=pk)
+        a = get_object_or_404(own(request, ExamAttempt.objects.select_related('exam', 'student'), 'exam__'), pk=pk)
         if a.status == 'in_progress':
             raise ValidationError({'detail': 'This attempt is still in progress.'})
         complete = services.evaluate_coding(a)
@@ -515,7 +525,7 @@ class FacultyAnswerMarksView(APIView):
 
     def patch(self, request, pk):
         from .models import StudentAnswer
-        ans = get_object_or_404(StudentAnswer.objects.select_related('attempt__exam', 'attempt__student', 'exam_question'),
+        ans = get_object_or_404(own(request, StudentAnswer.objects.select_related('attempt__exam', 'attempt__student', 'exam_question'), 'attempt__exam__'),
                                 pk=pk, exam_question__coding__isnull=False)
         attempt, eq = ans.attempt, ans.exam_question
         if attempt.status == 'in_progress':
@@ -545,7 +555,7 @@ class FacultyRetakeView(APIView):
     permission_classes = [IsFaculty]
 
     def post(self, request, pk):
-        exam = get_object_or_404(Exam, pk=pk)
+        exam = get_object_or_404(own(request, Exam.objects.all()), pk=pk)
         if exam.status != 'published':
             raise ValidationError({'detail': 'Publish the examination before giving a re-attempt.'})
         student = get_object_or_404(get_user_model(), pk=request.data.get('student'), role='student')
@@ -570,7 +580,7 @@ class FacultyRetakeView(APIView):
         return Response(retake_row(retake), status=201)
 
     def delete(self, request, pk):
-        retake = get_object_or_404(ExamRetake.objects.select_related('exam', 'student'), pk=pk)
+        retake = get_object_or_404(own(request, ExamRetake.objects.select_related('exam', 'student'), 'exam__'), pk=pk)
         if retake.attempt_id:
             raise ValidationError({'detail': 'This re-attempt has already been used.'})
         audit(request, 'exam.retake_withdraw', retake.exam, summary=f'{retake.student.full_name} ({retake.student.roll_number})')

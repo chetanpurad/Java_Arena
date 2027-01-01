@@ -45,6 +45,9 @@ class User(AbstractUser):
     section = models.CharField(max_length=5, blank=True, default='')
     designation = models.CharField(max_length=100, blank=True, default='')
     last_seen_at = models.DateTimeField(null=True, blank=True)
+    # Set by the administrator. Faculty: only MCQ examinations of their own, in any subject.
+    # Students: only examinations and results, no coding practice.
+    exams_only = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -103,6 +106,7 @@ class FacultyInvite(_HashedToken):
     email = models.EmailField()
     full_name = models.CharField(max_length=150, blank=True, default='')
     dept = models.ForeignKey(Department, null=True, blank=True, on_delete=models.SET_NULL)
+    exams_only = models.BooleanField(default=False)
     invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
                                    related_name='sent_invites')
 
@@ -110,12 +114,21 @@ class FacultyInvite(_HashedToken):
         ordering = ['-created_at']
 
     @classmethod
-    def issue(cls, email, invited_by, full_name='', dept=None):
+    def issue(cls, email, invited_by, full_name='', dept=None, exams_only=False):
         cls.objects.filter(email=email, used_at__isnull=True).delete()
         raw = secrets.token_urlsafe(32)
-        invite = cls.objects.create(email=email.lower(), full_name=full_name, dept=dept, invited_by=invited_by,
+        invite = cls.objects.create(email=email.lower(), full_name=full_name, dept=dept, invited_by=invited_by, exams_only=exams_only,
                                     token_hash=hash_token(raw), expires_at=timezone.now() + timedelta(days=7))
         return invite, raw
+
+
+class PortalSettings(models.Model):
+    """One row of choices the administrator makes for the whole portal."""
+    new_students_exams_only = models.BooleanField(default=False)      # access given to students who register
+
+    @classmethod
+    def get(cls):
+        return cls.objects.get_or_create(pk=1)[0]
 
 
 class AuditLog(models.Model):

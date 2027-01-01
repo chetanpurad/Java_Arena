@@ -132,7 +132,7 @@ export default function Settings() {
           </form>
         </Card>
 
-        {faculty && <RunnerStatus />}
+        {faculty && !user?.exams_only && <RunnerStatus />}
         {faculty && <AuditLog />}
 
         <Card>

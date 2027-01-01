@@ -5,6 +5,7 @@ import { CalendarClock, ClipboardCheck, ClipboardList, Clock, FileQuestion, List
 import { toast } from 'sonner';
 import { downloadJava } from '@/lib/java';
 import { api, errorMessage } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { formatDate, formatDuration, num } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
 import BrowserCheck from '@/components/BrowserCheck';
@@ -16,7 +17,7 @@ interface StudentResult {
   submitted_at: string | null;
 }
 interface Exam {
-  id: number; title: string; instructions: string; start_at: string; end_at: string; duration_minutes: number; total_marks: string;
+  id: number; title: string; subject: string; instructions: string; start_at: string; end_at: string; duration_minutes: number; total_marks: string;
   passing_marks: string; max_attempts: number; negative_marks: string; kind: 'mcq' | 'coding' | 'mixed' | 'empty';
   phase: 'upcoming' | 'active' | 'completed' | 'draft'; question_count: number;
   attempts_used: number; in_progress_attempt: number | null; can_start: boolean; require_fullscreen: boolean; max_violations: number; results: StudentResult[];
@@ -76,6 +77,7 @@ function Section({ title, count, children }: { title: string; count: number; chi
 export default function Exams() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { user } = useAuth();
   const query = useQuery({ queryKey: ['student-exams'], queryFn: () => api.get<Exam[]>('/api/exams/'), refetchInterval: 60_000 });
   const [selected, setSelected] = useState<Exam | null>(null);
   const [ready, setReady] = useState(false);
@@ -87,8 +89,8 @@ export default function Exams() {
   }, []);
 
   // Fetch the Java compiler ahead of the examination, not in the minute everybody starts.
-  const hasExams = !!query.data?.length;
-  useEffect(() => { if (hasExams) downloadJava(); }, [hasExams]);
+  const needsJava = !!query.data?.some((e) => (e.kind === 'coding' || e.kind === 'mixed') && (e.phase !== 'completed' || e.can_start));
+  useEffect(() => { if (needsJava) downloadJava(); }, [needsJava]);
 
   const start = useMutation({
     mutationFn: (exam: Exam) => api.post<{ attempt_id: number }>(`/api/exams/${exam.id}/start/`),
@@ -119,8 +121,8 @@ export default function Exams() {
 
   return (
     <Page>
-      <PageHeader title="Examinations" description="Timed Java assessments assigned to you. The timer is kept by the server and your answers are saved automatically." />
-      <BrowserCheck />
+      <PageHeader title="Examinations" description="Timed examinations assigned to you. The timer is kept by the server and your answers are saved automatically." />
+      {(needsJava || !user?.exams_only) && <BrowserCheck />}
 
       {exams.length === 0 ? (
         <Card><EmptyState icon={ClipboardList} title="No examinations yet" description="When your faculty schedules an examination for your semester and section, it will appear here." /></Card>
@@ -135,6 +137,7 @@ export default function Exams() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="truncate text-[0.95rem] font-semibold">{e.title}</h3>
+                        {e.subject && <p className="text-xs font-semibold text-accent-text">{e.subject}</p>}
                         <p className="mt-0.5 text-xs text-dim">{e.retake?.state === 'open' ? `Re-attempt open until ${formatDate(e.retake.end_at)}` : `${formatDate(e.start_at)} to ${formatDate(e.end_at)}`}</p>
                       </div>
                       <div className="flex shrink-0 gap-1.5"><Badge>{KIND_LABEL[e.kind]}</Badge>{e.retake?.state === 'open' && <Badge tone="accent">Re-attempt</Badge>}<Badge tone="success" dot>Open</Badge></div>
@@ -161,6 +164,7 @@ export default function Exams() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="truncate text-[0.95rem] font-semibold">{e.title}</h3>
+                        {e.subject && <p className="text-xs font-semibold text-accent-text">{e.subject}</p>}
                         <p className="mt-0.5 text-xs text-dim">Starts {formatDate(e.start_at)} - closes {formatDate(e.end_at)}</p>
                       </div>
                       <div className="flex shrink-0 gap-1.5"><Badge>{KIND_LABEL[e.kind]}</Badge><Badge tone="info">{startsIn(e.start_at, now)}</Badge></div>
@@ -180,6 +184,7 @@ export default function Exams() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="truncate text-[0.95rem] font-semibold">{e.title}</h3>
+                        {e.subject && <p className="text-xs font-semibold text-accent-text">{e.subject}</p>}
                         <p className="mt-0.5 text-xs text-dim">{e.phase === 'completed' ? `Closed ${formatDate(e.end_at)}` : `Open until ${formatDate(e.end_at)} - all attempts used`}</p>
                       </div>
                       <div className="flex shrink-0 gap-1.5"><Badge>{KIND_LABEL[e.kind]}</Badge>{e.results.length === 0 && <Badge tone="warning">Not attempted</Badge>}</div>

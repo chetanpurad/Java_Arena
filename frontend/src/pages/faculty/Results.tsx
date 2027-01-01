@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronRight, ClipboardList, Users } from 'lucide-react';
 import { api } from '@/lib/api';
-import type { User } from '@/lib/auth';
+import { useAuth, type User } from '@/lib/auth';
 import { formatDate, num, timeAgo } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
 import {
@@ -30,7 +30,7 @@ function ExamsTab() {
               <tbody>
                 {exams.map((e) => (
                   <Tr key={e.id} onClick={() => navigate(`/faculty/results/exams/${e.id}`)}>
-                    <Td><div className="max-w-xs truncate font-medium">{e.title}</div><div className="mt-1"><KindBadge kind={e.kind} /></div></Td>
+                    <Td><div className="max-w-xs truncate font-medium">{e.title}</div><div className="mt-1 flex items-center gap-2"><KindBadge kind={e.kind} />{e.subject && <span className="text-xs text-dim">{e.subject}</span>}</div></Td>
                     <Td className="whitespace-nowrap text-dim">{audienceLabel(e)}</Td>
                     <Td className="whitespace-nowrap text-dim">{formatDate(e.start_at)}<span className="text-faint"> to </span>{formatDate(e.end_at)}</Td>
                     <Td className="tabular text-right">{num(e.total_marks)}</Td>
@@ -91,13 +91,14 @@ function StudentsTab() {
 }
 
 export default function Results() {
+  const examsOnly = !!useAuth().user?.exams_only;      // student pages also show coding practice
   const [params, setParams] = useSearchParams();
-  const tab = params.get('view') === 'students' ? 'students' : 'exams';
+  const tab = !examsOnly && params.get('view') === 'students' ? 'students' : 'exams';
   return (
     <Page wide>
       <PageHeader title="Results" description="Examination-wise and student-wise results, with exportable reports." />
-      <Tabs className="mb-5" value={tab} onChange={(v) => setParams(v === 'students' ? { view: 'students' } : {}, { replace: true })}
-        tabs={[{ value: 'exams', label: 'Examinations' }, { value: 'students', label: 'Students' }]} />
+      {!examsOnly && <Tabs className="mb-5" value={tab} onChange={(v) => setParams(v === 'students' ? { view: 'students' } : {}, { replace: true })}
+        tabs={[{ value: 'exams', label: 'Examinations' }, { value: 'students', label: 'Students' }]} />}
       {tab === 'exams' ? <ExamsTab /> : <StudentsTab />}
     </Page>
   );

@@ -1,14 +1,20 @@
+from django.db import transaction
 from django.db.models import Count, Q
 from django.db.models.deletion import ProtectedError
+from django.http import HttpResponse
 from rest_framework import viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.generics import get_object_or_404
+from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsFaculty, IsStudent
+from accounts.permissions import CanPractise, IsFaculty, IsFullFaculty
 from accounts.utils import audit
 from submissions.models import Submission
-from .models import Question, MCQQuestion
+from . import importer
+from .models import Question, MCQOption, MCQQuestion
 from .serializers import (QuestionSerializer, MCQSerializer, student_problem_brief, student_problem_detail)
 
 
@@ -23,6 +29,8 @@ class _BankViewSet(viewsets.ModelViewSet):
             qs = qs.filter(topic_id=p['topic'])
         if p.get('difficulty'):
             qs = qs.filter(difficulty=p['difficulty'])
+        if p.get('subject') and hasattr(qs.model, 'subject'):
+            qs = qs.filter(subject__iexact=p['subject'].strip())
         if p.get('active') in ('true', 'false'):
             qs = qs.filter(is_active=p['active'] == 'true')
         if p.get('search'):
@@ -50,6 +58,7 @@ class _BankViewSet(viewsets.ModelViewSet):
 
 class FacultyQuestionViewSet(_BankViewSet):
     """Coding problems. The bank is shared across faculty; every change is audit-logged."""
+    permission_classes = [IsFullFaculty]
     serializer_class = QuestionSerializer
     audit_name = 'coding_problem'
 
@@ -63,6 +72,12 @@ class FacultyQuestionViewSet(_BankViewSet):
                           n_hidden=Count('test_cases', filter=Q(test_cases__is_hidden=True), distinct=True)))
 
 
+def visible_mcqs(user):
+    """Faculty with access to examinations only work with their own questions."""
+    qs = MCQQuestion.objects.all()
+    return qs.filter(created_by=user) if user.exams_only else qs
+
+
 class FacultyMCQViewSet(_BankViewSet):
     serializer_class = MCQSerializer
     audit_name = 'mcq'
@@ -71,7 +86,60 @@ class FacultyMCQViewSet(_BankViewSet):
         return Q(statement__icontains=s)
 
     def get_queryset(self):
-        return MCQQuestion.objects.select_related('topic').prefetch_related('options')
+        return visible_mcqs(self.request.user).select_related('topic').prefetch_related('options')
+
+    @action(detail=False)
+    def subjects(self, request):
+        """Subjects already in use, for filters and suggestions."""
+        return Response(list(visible_mcqs(request.user).exclude(subject='').order_by('subject')
+                             .values_list('subject', flat=True).distinct()))
+
+    @action(detail=False, url_path='import-sample')
+    def import_sample(self, request):
+        response = HttpResponse(importer.sample(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        response['Content-Disposition'] = 'attachment; filename="mcq-sample.xlsx"'
+        return response
+
+    @action(detail=False, methods=['post'], url_path='import', parser_classes=[MultiPartParser])
+    def import_file(self, request):
+        """
+        MCQs from an Excel file (multipart: file, subject). Without save=1 the file is only checked.
+        Questions that are in the bank already are not added a second time; their id is returned instead.
+        """
+        upload = request.FILES.get('file')
+        if not upload:
+            raise ValidationError({'file': 'Choose an Excel file.'})
+        try:
+            rows, errors = importer.read(upload)
+        except importer.ImportProblem as exc:
+            raise ValidationError({'file': str(exc)})
+        subject = ' '.join(str(request.data.get('subject', '')).split())[:80]
+        known = {}
+        for q in (visible_mcqs(request.user).filter(is_active=True, subject__iexact=subject, statement__in=[r['statement'] for r in rows])
+                  .prefetch_related('options')):
+            options = list(q.options.all())
+            known[importer.same(q.statement, [o.text for o in options])] = (q.id, {o.text for o in options if o.is_correct})
+        fresh = []
+        for r in rows:
+            found = known.get(importer.same(r['statement'], r['options']))
+            # Only when the answer is the same too; otherwise it is a corrected question and is added.
+            r['id'] = found[0] if found and found[1] == {r['options'][i] for i in r['correct']} else None
+            r['exists'] = r['id'] is not None
+            if not r['exists']:
+                fresh.append(r)
+        save = str(request.data.get('save', '')) == '1'
+        if save and fresh:
+            with transaction.atomic():
+                created = MCQQuestion.objects.bulk_create([
+                    MCQQuestion(subject=subject, statement=r['statement'], explanation=r['explanation'], difficulty=r['difficulty'],
+                                allow_multiple=len(r['correct']) > 1, created_by=request.user) for r in fresh])
+                MCQOption.objects.bulk_create([
+                    MCQOption(question=q, text=text, order=i, is_correct=i in r['correct'])
+                    for q, r in zip(created, fresh) for i, text in enumerate(r['options'])])
+            for q, r in zip(created, fresh):
+                r['id'] = q.id
+            audit(request, 'mcq.import', summary=f'{len(created)} questions {subject}'.strip(), file=(upload.name or '')[:120])
+        return Response({'questions': rows, 'errors': errors, 'new': len(fresh), 'saved': save})
 
 
 # ---- Student challenge library -----------------------------------------------------
@@ -88,7 +156,7 @@ def library_queryset():
 
 
 class StudentProblemListView(APIView):
-    permission_classes = [IsStudent]
+    permission_classes = [CanPractise]
 
     def get(self, request):
         p = request.query_params
@@ -117,7 +185,7 @@ class StudentProblemListView(APIView):
 
 
 class StudentProblemDetailView(APIView):
-    permission_classes = [IsStudent]
+    permission_classes = [CanPractise]
 
     def get(self, request, pk):
         q = get_object_or_404(library_queryset(), pk=pk)

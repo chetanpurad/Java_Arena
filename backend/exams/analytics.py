@@ -9,7 +9,7 @@ from rest_framework.generics import get_object_or_404
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsFaculty, IsStudent
+from accounts.permissions import IsFullFaculty, IsStudent
 from accounts.serializers import UserSerializer
 from learning.models import Topic
 from questions.models import Question, MCQQuestion
@@ -115,7 +115,7 @@ def closed_attempts():
 
 # ---- Faculty ------------------------------------------------------------------------------
 class FacultyDashboardView(APIView):
-    permission_classes = [IsFaculty]
+    permission_classes = [IsFullFaculty]
 
     def get(self, request):
         now = timezone.now()
@@ -187,7 +187,7 @@ def student_overview(student, staff=False):
 
 
 class FacultyStudentPerformanceView(APIView):
-    permission_classes = [IsFaculty]
+    permission_classes = [IsFullFaculty]
 
     def get(self, request, pk):
         student = get_object_or_404(User.objects.select_related('dept'), pk=pk, role='student')
@@ -204,7 +204,7 @@ class FacultyTopicProgressView(APIView):
     Topic-wise practice progress: for every topic (and each challenge in it) how many students have
     submitted and how many have solved it. Optional filters: ?semester=&section= (division).
     """
-    permission_classes = [IsFaculty]
+    permission_classes = [IsFullFaculty]
 
     def get(self, request):
         p = request.query_params
@@ -258,7 +258,7 @@ class FacultyTopicStudentsView(APIView):
     or for a single challenge (?question=<id>).
     Filters: ?semester=&section=&status=submitted|solved|completed|not_submitted. ?export=xlsx downloads the list.
     """
-    permission_classes = [IsFaculty]
+    permission_classes = [IsFullFaculty]
     STATUS_LABEL = {'completed': 'Completed', 'solved': 'Solved some', 'attempted': 'Submitted, not solved',
                     'not_submitted': 'Not submitted'}
 

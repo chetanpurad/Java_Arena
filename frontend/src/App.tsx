@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { Spinner } from './components/ui';
-import { GuestOnly, RequireRole } from './lib/auth';
+import { FullAccess, GuestOnly, RequireRole, useAuth } from './lib/auth';
 
 // Auth
 import Landing from './pages/auth/Landing';
@@ -20,6 +20,7 @@ const SubmissionDetail = lazy(() => import('./pages/shared/SubmissionDetail'));
 
 // Faculty
 const FDashboard = lazy(() => import('./pages/faculty/Dashboard'));
+const FExamDashboard = lazy(() => import('./pages/faculty/ExamDashboard'));
 const FStudents = lazy(() => import('./pages/faculty/Students'));
 const FStudentDetail = lazy(() => import('./pages/faculty/StudentDetail'));
 const FQuestionBank = lazy(() => import('./pages/faculty/QuestionBank'));
@@ -48,6 +49,10 @@ const SResultDetail = lazy(() => import('./pages/student/ResultDetail'));
 
 const Fallback = () => <div className="grid h-full min-h-[50vh] place-items-center"><Spinner className="h-5 w-5" /></div>;
 
+/** The start page depends on what the administrator allows. */
+const FacultyHome = () => (useAuth().user?.exams_only ? <FExamDashboard /> : <FDashboard />);
+const StudentHome = () => (useAuth().user?.exams_only ? <Navigate to="/student/exams" replace /> : <SDashboard />);
+
 export default function App() {
   return (
     <Suspense fallback={<Fallback />}>
@@ -67,18 +72,20 @@ export default function App() {
 
         <Route element={<RequireRole area="faculty" />}>
           <Route path="/faculty" element={<AppShell area="faculty" />}>
-            <Route index element={<FDashboard />} />
+            <Route index element={<FacultyHome />} />
             <Route path="students" element={<FStudents />} />
-            <Route path="students/:id" element={<FStudentDetail />} />
+            <Route element={<FullAccess />}>
+              <Route path="students/:id" element={<FStudentDetail />} />
+              <Route path="problems" element={<FProblems />} />
+              <Route path="problems/new" element={<FProblemEditor />} />
+              <Route path="problems/:id" element={<FProblemEditor />} />
+              <Route path="topic-progress" element={<FTopicProgress />} />
+            </Route>
             {/* Removed sections: send old links to the dashboard. */}
             {['curriculum', 'topics/*', 'lessons/*', 'materials', 'analytics'].map((p) => <Route key={p} path={p} element={<Navigate to="/faculty" replace />} />)}
             <Route path="question-bank" element={<FQuestionBank />} />
             <Route path="question-bank/new" element={<FMcqEditor />} />
             <Route path="question-bank/:id" element={<FMcqEditor />} />
-            <Route path="problems" element={<FProblems />} />
-            <Route path="problems/new" element={<FProblemEditor />} />
-            <Route path="problems/:id" element={<FProblemEditor />} />
-            <Route path="topic-progress" element={<FTopicProgress />} />
             <Route path="exams" element={<FExams />} />
             <Route path="exams/new" element={<FExamEditor />} />
             <Route path="exams/:id" element={<FExamEditor />} />
@@ -98,13 +105,15 @@ export default function App() {
           {/* Distraction-free examination screen: no app navigation. */}
           <Route path="/student/exams/attempt/:attemptId" element={<SExamAttempt />} />
           <Route path="/student" element={<AppShell area="student" />}>
-            <Route index element={<SDashboard />} />
+            <Route index element={<StudentHome />} />
             <Route path="learn/*" element={<Navigate to="/student" replace />} />
-            <Route path="practice" element={<SPractice />} />
-            <Route path="challenges" element={<SChallenges />} />
-            <Route path="challenges/:id" element={<SWorkspace />} />
+            <Route element={<FullAccess />}>
+              <Route path="practice" element={<SPractice />} />
+              <Route path="challenges" element={<SChallenges />} />
+              <Route path="challenges/:id" element={<SWorkspace />} />
+              <Route path="submissions" element={<SSubmissions />} />
+            </Route>
             <Route path="exams" element={<SExams />} />
-            <Route path="submissions" element={<SSubmissions />} />
             <Route path="submissions/:id" element={<SubmissionDetail />} />
             <Route path="results" element={<SResults />} />
             <Route path="results/:attemptId" element={<SResultDetail />} />

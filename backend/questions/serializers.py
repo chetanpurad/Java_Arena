@@ -119,7 +119,7 @@ class MCQSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = MCQQuestion
-        fields = ['id', 'statement', 'code_snippet', 'explanation', 'difficulty', 'topic', 'topic_title',
+        fields = ['id', 'subject', 'statement', 'code_snippet', 'explanation', 'difficulty', 'topic', 'topic_title',
                   'allow_multiple', 'is_active', 'options', 'created_at']
         extra_kwargs = {'code_snippet': {'trim_whitespace': False}}
 

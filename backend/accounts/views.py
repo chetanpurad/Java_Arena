@@ -14,8 +14,8 @@ from rest_framework.generics import get_object_or_404
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Department, FacultyInvite, PasswordResetToken, AuditLog
-from .permissions import IsAdmin, IsFaculty
+from .models import Department, FacultyInvite, PasswordResetToken, AuditLog, PortalSettings
+from .permissions import IsAdmin, IsFaculty, IsFullFaculty
 from .serializers import (
     UserSerializer, StudentWriteSerializer, DepartmentSerializer, InviteSerializer,
     AuditLogSerializer, check_password_strength, email_taken,
@@ -249,7 +249,7 @@ class InviteAcceptView(APIView):
         except ValidationError as exc:
             raise ValidationError({'password': exc.detail})
         user = User(role='faculty', is_approved=True, username=invite.email, email=invite.email,
-                    full_name=name[:150], dept=invite.dept,
+                    full_name=name[:150], dept=invite.dept, exams_only=invite.exams_only,
                     designation=str(request.data.get('designation', ''))[:100])
         user.set_password(password)
         user.save()
@@ -273,7 +273,8 @@ class TeamInvitesView(APIView):
         if email_taken(email):
             raise ValidationError({'email': 'An account with this email already exists.'})
         dept = Department.objects.filter(pk=request.data.get('department')).first()
-        invite, raw = FacultyInvite.issue(email, request.user, str(request.data.get('full_name', ''))[:150], dept)
+        invite, raw = FacultyInvite.issue(email, request.user, str(request.data.get('full_name', ''))[:150], dept,
+                                          exams_only=bool(request.data.get('exams_only')))
         link = f'{settings.FRONTEND_URL}/faculty/accept-invite?token={raw}'
         _send(email, 'You are invited to JavaArena as faculty',
               f'{request.user.full_name} invited you to join JavaArena as faculty.\n\n'
@@ -300,15 +301,20 @@ class TeamFacultyView(APIView):
 
     def patch(self, request, pk):
         user = get_object_or_404(User, pk=pk, role='faculty')
-        user.is_active = bool(request.data.get('is_active'))
-        user.save(update_fields=['is_active'])
-        audit(request, 'faculty.activate' if user.is_active else 'faculty.deactivate', user, summary=user.email)
+        if 'is_active' in request.data:
+            user.is_active = bool(request.data['is_active'])
+            audit(request, 'faculty.activate' if user.is_active else 'faculty.deactivate', user, summary=user.email)
+        if 'exams_only' in request.data:
+            user.exams_only = bool(request.data['exams_only'])
+            audit(request, 'faculty.exams_only' if user.exams_only else 'faculty.allow_all', user, summary=user.email)
+        user.save(update_fields=['is_active', 'exams_only'])
         return Response(UserSerializer(user).data)
 
 
 # ---- Student management (faculty) ----------------------------------------------
 class StudentListCreateView(APIView):
-    permission_classes = [IsFaculty]
+    def get_permissions(self):
+        return [IsFaculty() if self.request.method == 'GET' else IsFullFaculty()]
 
     def get(self, request):
         qs = User.objects.filter(role='student').select_related('dept')
@@ -343,8 +349,50 @@ class StudentListCreateView(APIView):
         return Response(UserSerializer(user).data, status=201)
 
 
+class StudentAccessView(APIView):
+    """
+    The administrator decides what students can use: everything, or only examinations.
+    POST {exams_only, ids: [..]} for chosen students, or {exams_only, semester?, section?} for a group (neither = all).
+    `new_students: true` also applies the choice to students who register later.
+    """
+    permission_classes = [IsAdmin]
+
+    def _state(self):
+        students = User.objects.filter(role='student')
+        return {'students': students.count(), 'exams_only': students.filter(exams_only=True).count(),
+                'new_students_exams_only': PortalSettings.get().new_students_exams_only}
+
+    def get(self, request):
+        return Response(self._state())
+
+    def post(self, request):
+        if not isinstance(request.data.get('exams_only'), bool):
+            raise ValidationError({'exams_only': 'Choose "Exams only" or "Allow all".'})
+        value = request.data['exams_only']
+        qs = User.objects.filter(role='student')
+        if 'ids' in request.data:
+            ids = request.data['ids']
+            if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):
+                raise ValidationError({'ids': 'Expected a list.'})
+            qs = qs.filter(pk__in=ids)
+        if request.data.get('semester'):
+            if not str(request.data['semester']).isdigit():
+                raise ValidationError({'semester': 'Choose a semester.'})
+            qs = qs.filter(semester=int(request.data['semester']))
+        if request.data.get('section'):
+            qs = qs.filter(section__iexact=str(request.data['section']))
+        changed = qs.exclude(exams_only=value).update(exams_only=value)
+        if request.data.get('new_students'):
+            PortalSettings.objects.update_or_create(pk=1, defaults={'new_students_exams_only': value})
+        audit(request, 'student.exams_only' if value else 'student.allow_all', summary=f'{changed} students',
+              semester=str(request.data.get('semester') or ''), section=str(request.data.get('section') or ''),
+              new_students=bool(request.data.get('new_students')))
+        return Response({'changed': changed, **self._state()})
+
+
 class StudentDetailView(APIView):
-    permission_classes = [IsFaculty]
+    def get_permissions(self):
+        return [IsFaculty() if self.request.method == 'GET' else IsFullFaculty()]
 
     def get(self, request, pk):
         return Response(UserSerializer(get_object_or_404(User, pk=pk, role='student')).data)

@@ -17,6 +17,8 @@ export interface User {
   semester: number | null;
   section: string;
   designation: string;
+  /** The administrator allows this person examinations only (the server enforces it). */
+  exams_only: boolean;
   created_at: string;
   last_login: string | null;
   last_seen_at: string | null;
@@ -121,6 +123,12 @@ export function RequireRole({ area }: { area: 'student' | 'faculty' }) {
   const allowed = area === 'student' ? user.role === 'student' : user.role !== 'student';
   if (!allowed) return <Navigate to={homeFor(user)} replace />;
   return <Outlet />;
+}
+
+/** Pages for people who are allowed everything; others are sent to their start page. */
+export function FullAccess() {
+  const { user } = useAuth();
+  return user?.exams_only ? <Navigate to={homeFor(user)} replace /> : <Outlet />;
 }
 
 /** Sends signed-in users away from login / register pages. */

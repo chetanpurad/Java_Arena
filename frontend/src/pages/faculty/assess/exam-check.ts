@@ -4,14 +4,14 @@
  * unfinished examination can still be kept as a draft.
  */
 export interface ExamForm {
-  title: string; instructions: string; semester: string; section: string; start_at: string; end_at: string;
+  title: string; subject: string; instructions: string; semester: string; section: string; start_at: string; end_at: string;
   duration_minutes: string; max_attempts: string; passing_marks: string; negative_marks: string;
   shuffle_questions: boolean; allow_review: boolean; require_fullscreen: boolean; max_violations: string; mcq_pick: string; coding_pick: string;
 }
 export interface CheckedQuestion { type: 'mcq' | 'coding'; marks: string }
 
 export const STEPS = [
-  { id: 'name', label: 'Name', title: 'Name your examination', help: 'Students see this name and the instructions.', fields: ['title', 'instructions'] },
+  { id: 'name', label: 'Name', title: 'Name your examination', help: 'Students see this name and the instructions.', fields: ['title', 'subject', 'instructions'] },
   { id: 'students', label: 'Students', title: 'Who will take it?', help: 'Choose a semester and section, or pick students one by one.', fields: ['semester', 'section', 'student_ids'] },
   { id: 'time', label: 'Date and time', title: 'When is it?', help: 'Students can start at any time between the start and the end.', fields: ['start_at', 'end_at', 'duration_minutes', 'max_attempts'] },
   { id: 'questions', label: 'Questions', title: 'Choose the questions', help: 'Press Add on every question you want in this examination.', fields: ['questions'] },
@@ -22,7 +22,7 @@ export const STEPS = [
 export const LAST_STEP = STEPS.length - 1;
 
 export const FIELD_NAME: Record<string, string> = {
-  title: 'Examination name', instructions: 'Instructions', semester: 'Semester', section: 'Section', student_ids: 'Students', start_at: 'Start', end_at: 'End',
+  title: 'Examination name', subject: 'Subject', instructions: 'Instructions', semester: 'Semester', section: 'Section', student_ids: 'Students', start_at: 'Start', end_at: 'End',
   duration_minutes: 'Duration', max_attempts: 'Attempts', questions: 'Questions', marks: 'Marks', mcq_pick: 'MCQs per student', coding_pick: 'Coding questions per student',
   passing_marks: 'Passing marks', negative_marks: 'Negative marks', max_violations: 'Violations',
 };

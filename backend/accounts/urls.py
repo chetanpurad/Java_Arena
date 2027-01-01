@@ -22,6 +22,7 @@ urlpatterns = [
 
     # Faculty: student management
     path('students/', views.StudentListCreateView.as_view()),
+    path('students/access/', views.StudentAccessView.as_view()),
     path('students/<int:pk>/', views.StudentDetailView.as_view()),
     path('audit/', views.AuditLogView.as_view()),
 ]

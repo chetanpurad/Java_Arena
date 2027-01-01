@@ -922,3 +922,136 @@ class ExamTests(Base):
         self.assertEqual(stu['solved'], 1)
         self.assertNotIn('learning', stu)
         self.assertEqual(self.client_for(self.other).get('/api/analytics/student/dashboard/').json()['solved'], 0)
+
+
+class ExamsOnlyTests(Base):
+    """Access given by the administrator: examinations only, or everything."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = self.make('admin@x.edu', 'admin')
+        self.examiner = self.make('acc@x.edu', 'faculty', exams_only=True)
+
+    def sheet(self, *rows, head=('Question', 'Option A', 'Option B', 'Option C', 'Option D', 'Correct Answer', 'Marks'), name='q.xlsx'):
+        import io
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from openpyxl import Workbook
+        wb, out = Workbook(), io.BytesIO()
+        for row in (head, *rows):
+            wb.active.append(row)
+        wb.save(out)
+        return SimpleUploadedFile(name, out.getvalue())
+
+    def upload(self, client, file, **data):
+        return client.post('/api/questions/faculty/mcq/import/', {'file': file, **data}, format='multipart')
+
+    def test_faculty_with_exams_only_reach_only_their_own_examinations(self):
+        f = self.client_for(self.examiner)
+        theirs = self.exam()
+        c = self.client_for(self.student)
+        attempt = c.post(f'/api/exams/{theirs.id}/start/').json()['attempt_id']
+        c.put(f'/api/exams/attempts/{attempt}/answers/{self.eq_code.id}/', {'code': 'class Main{}'}, format='json')
+        c.post(f'/api/exams/attempts/{attempt}/submit/')
+        from exams.models import StudentAnswer
+        answer = StudentAnswer.objects.get(attempt_id=attempt, exam_question=self.eq_code)
+        for method, url in (
+                ('get', f'/api/exams/faculty/{theirs.id}/'), ('patch', f'/api/exams/faculty/{theirs.id}/'),
+                ('delete', f'/api/exams/faculty/{theirs.id}/'), ('post', f'/api/exams/faculty/{theirs.id}/publish/'),
+                ('get', f'/api/exams/faculty/{theirs.id}/preview/'), ('get', f'/api/exams/faculty/{theirs.id}/results/'),
+                ('post', f'/api/exams/faculty/{theirs.id}/retakes/'), ('get', f'/api/exams/faculty/attempts/{attempt}/'),
+                ('patch', f'/api/exams/faculty/attempts/{attempt}/'), ('post', f'/api/exams/faculty/attempts/{attempt}/'),
+                ('patch', f'/api/exams/faculty/answers/{answer.id}/marks/'), ('get', f'/api/questions/faculty/mcq/{self.mcq.id}/')):
+            self.assertEqual(getattr(f, method)(url, format='json').status_code, 404, (method, url))
+        for method, url in (
+                ('get', '/api/questions/faculty/coding/'), ('get', '/api/analytics/faculty/dashboard/'),
+                ('get', '/api/analytics/faculty/topic-progress/'), ('get', f'/api/analytics/faculty/students/{self.student.id}/'),
+                ('get', '/api/submissions/faculty/'), ('post', '/api/submissions/faculty/test-run/'), ('post', '/api/auth/students/'),
+                ('patch', f'/api/auth/students/{self.student.id}/'), ('post', '/api/auth/students/access/'), ('get', '/api/auth/team/faculty/')):
+            self.assertEqual(getattr(f, method)(url, {}, format='json').status_code, 403, (method, url))
+        self.assertEqual((f.get('/api/exams/faculty/').json(), f.get('/api/questions/faculty/mcq/').json()), ([], []))
+        self.assertEqual(f.get('/api/auth/students/').status_code, 200)             # needed to choose who takes the examination
+        now = timezone.now()
+        body = {'title': 'Accounts IA1', 'subject': 'Accountancy', 'start_at': (now - timedelta(minutes=1)).isoformat(), 'end_at': (now + timedelta(hours=1)).isoformat(),
+                'duration_minutes': 30}
+        for question in ({'type': 'coding', 'id': self.problem.id, 'marks': 1}, {'type': 'mcq', 'id': self.mcq.id, 'marks': 1}):
+            self.assertEqual(f.post('/api/exams/faculty/', {**body, 'questions': [question]}, format='json').status_code, 400)
+        # Upload, build, publish, and a student takes it.
+        rows = self.upload(f, self.sheet(['Debit what comes in?', 'Yes', 'No', None, None, 'A', 2]), subject='Accountancy', save='1').json()['questions']
+        made = f.post('/api/exams/faculty/', {**body, 'questions': [{'type': 'mcq', 'id': rows[0]['id'], 'marks': rows[0]['marks']}]}, format='json').json()
+        self.assertEqual((made['subject'], f.post(f"/api/exams/faculty/{made['id']}/publish/", {'publish': True}, format='json').status_code), ('Accountancy', 200))
+        self.assertEqual([e['id'] for e in f.get('/api/exams/faculty/').json()], [made['id']])
+        taken = c.post(f"/api/exams/{made['id']}/start/").json()['attempt_id']
+        question = c.get(f'/api/exams/attempts/{taken}/').json()['questions'][0]
+        yes = next(o['id'] for o in question['mcq']['options'] if o['text'] == 'Yes')
+        c.put(f"/api/exams/attempts/{taken}/answers/{question['id']}/", {'selected_options': [yes]}, format='json')
+        c.post(f'/api/exams/attempts/{taken}/submit/')
+        self.assertEqual(Decimal(str(f.get(f'/api/exams/faculty/attempts/{taken}/').json()['score'])), Decimal('2'))
+        # Everybody else still sees everything.
+        self.assertEqual(len(self.client_for(self.faculty).get('/api/exams/faculty/').json()), 2)
+
+    def test_administrator_decides_what_faculty_and_students_can_use(self):
+        a, c = self.client_for(self.admin), self.client_for(self.student)
+        practice = [('get', '/api/questions/problems/'), ('get', f'/api/questions/problems/{self.problem.id}/'), ('post', '/api/submissions/playground/'),
+                    ('post', '/api/submissions/run/'), ('post', '/api/submissions/submit/'), ('get', '/api/submissions/mine/')]
+        state = a.post('/api/auth/students/access/', {'exams_only': True, 'semester': 3, 'section': 'A'}, format='json').json()
+        self.assertEqual((state['changed'], state['exams_only'], state['new_students_exams_only']), (2, 2, False))
+        self.assertTrue(c.get('/api/auth/me/').json()['exams_only'])
+        for method, url in practice:
+            self.assertEqual(getattr(c, method)(url, {}, format='json').status_code, 403, url)
+        exam = self.exam()
+        self.assertEqual(c.post(f'/api/exams/{exam.id}/start/').status_code, 201)
+        self.assertEqual(a.post('/api/auth/students/access/', {'exams_only': False, 'ids': [self.student.id]}, format='json').json()['exams_only'], 1)
+        self.assertEqual(c.get('/api/questions/problems/').status_code, 200)
+        # The choice can also apply to students who register later; they cannot change it themselves.
+        a.post('/api/auth/students/access/', {'exams_only': True, 'new_students': True}, format='json')
+        body = {'full_name': 'New One', 'usn': 'USN9', 'email': 'usn9@kletech.ac.in', 'semester': 3, 'section': 'A', 'password': PW, 'exams_only': False}
+        with override_settings(STUDENT_EMAIL_DOMAIN='kletech.ac.in'):
+            self.assertTrue(self.client_for().post('/api/auth/register/', body, format='json').json()['exams_only'])
+        c.patch('/api/auth/me/', {'exams_only': False}, format='json')
+        self.assertTrue(c.get('/api/auth/me/').json()['exams_only'])
+        for user in (self.faculty, self.student):
+            self.assertEqual(self.client_for(user).post('/api/auth/students/access/', {'exams_only': False}, format='json').status_code, 403)
+        # Faculty: an existing account, and a new one through an invitation.
+        url = f'/api/auth/team/faculty/{self.faculty.id}/'
+        self.assertEqual([a.patch(url, {'exams_only': v}, format='json').json()[k] for v, k in ((True, 'exams_only'), (True, 'is_active'), (False, 'exams_only'))], [True, True, False])
+        link = a.post('/api/auth/team/invites/', {'email': 'eco@x.edu', 'full_name': 'Eco', 'exams_only': True}, format='json').json()['invite_link']
+        self.client_for().post('/api/auth/invite/', {'token': link.split('token=')[1], 'password': PW}, format='json')
+        self.assertTrue(User.objects.get(email='eco@x.edu').exams_only)
+
+    def test_mcqs_are_read_from_excel(self):
+        f = self.client_for(self.examiner)
+        rows = [
+            ['Capital of India?', 'Mumbai', 'New Delhi', 'Chennai', None, 'B', 1],                 # 2: letter
+            ['Primes?', 2, 4, 5, 9, 'A, C', 1.5],                                                  # 3: two letters, numbers as options
+            ['Capital of France?', 'Paris', 'Rome', None, None, 'paris', None],                    # 4: the text of the option
+            [None, None, None, None, None, None, None],                                            # 5: empty
+            ['No answer?', 'a1', 'b1', None, None, None, 1],                                       # 6
+            ['Wrong letter?', 'a1', 'b1', None, None, 'D', 1],                                     # 7
+            ['One option?', 'a1', None, None, None, 'A', 1],                                       # 8
+            ['Bad marks?', 'a1', 'b1', None, None, 'A', 'two'],                                    # 9
+            ['Date?', timezone.now().replace(tzinfo=None), 'b1', None, None, 'B', 1],              # 10
+            ['Two meanings?', '2', '1', '7', None, '2', 1],                                        # 11: option "2" or second option
+            ['Blood group?', 'O', 'A', 'B', None, 'A', 1],                                         # 12: letter A or the text "A"
+            ['capital of  india?', 'New Delhi', 'Mumbai', 'Chennai', None, 'A', 1],                # 13: same as row 2
+        ]
+        checked = self.upload(f, self.sheet(*rows), subject='GK').json()
+        self.assertEqual([(q['row'], q['correct'], q['marks']) for q in checked['questions']], [(2, [1], '1'), (3, [0, 2], '1.5'), (4, [0], '')])
+        self.assertEqual([e['row'] for e in checked['errors']], [6, 7, 8, 9, 10, 11, 12, 13])
+        self.assertEqual((checked['saved'], f.get('/api/questions/faculty/mcq/').json()), (False, []))       # only checked so far
+        saved = self.upload(f, self.sheet(*rows), subject=' GK ', save='1').json()
+        bank = {m['id']: m for m in f.get('/api/questions/faculty/mcq/', {'subject': 'gk'}).json()}
+        primes = bank[saved['questions'][1]['id']]
+        self.assertEqual((len(bank), primes['allow_multiple'], [o['text'] for o in primes['options'] if o['is_correct']]), (3, True, ['2', '5']))
+        self.assertEqual(f.get('/api/questions/faculty/mcq/subjects/').json(), ['GK'])
+        again = self.upload(f, self.sheet(*rows), subject='GK', save='1').json()                      # the same file twice
+        self.assertEqual((again['new'], [q['id'] for q in again['questions']], len(f.get('/api/questions/faculty/mcq/').json())),
+                         (0, [q['id'] for q in saved['questions']], 3))
+        # The sample file is valid itself; unusable files are explained.
+        from django.core.files.uploadedfile import SimpleUploadedFile as Up
+        sample = f.get('/api/questions/faculty/mcq/import-sample/').content
+        self.assertEqual(len(self.upload(f, Up('s.xlsx', sample)).json()['questions']), 2)
+        csv_file = Up('q.csv', 'Question,A,B,Answer\n"Café, yes?",Oui,Non,A\n'.encode('utf-8-sig'))
+        self.assertEqual(self.upload(f, csv_file).json()['questions'][0]['statement'], 'Café, yes?')
+        for bad in (Up('q.xlsx', b'not excel'), Up('q.xls', b'x'), Up('q.pdf', b'x'), self.sheet(['a', 'b'], head=('Name', 'Roll'))):
+            self.assertIn('file', self.upload(f, bad).json(), bad.name)
+        self.assertEqual(self.upload(self.client_for(self.student), self.sheet(*rows)).status_code, 403)

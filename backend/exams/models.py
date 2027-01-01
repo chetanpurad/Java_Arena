@@ -13,6 +13,7 @@ class Exam(models.Model):
     STATUS = (('draft', 'Draft'), ('published', 'Published'))
 
     title = models.CharField(max_length=200)
+    subject = models.CharField(max_length=80, blank=True, default='')      # any subject, not only Java
     instructions = models.TextField(blank=True, default='')
     # Audience: semester/section group (blank = any) and/or explicitly assigned students.
     semester = models.PositiveSmallIntegerField(null=True, blank=True)

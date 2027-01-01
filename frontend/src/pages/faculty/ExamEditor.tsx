@@ -15,6 +15,7 @@ import {
   Alert, Badge, Button, Card, EmptyState, ErrorState, Field, IconButton, Input, PageHeader, Select, Skeleton, Switch, Textarea,
 } from '@/components/ui';
 import { audienceLabel, fieldErrors, keys, newKey, PhaseBadge, StickyBar, TypeBadge, useUnsavedWarning, type ExamDetail, type Paged, type StudentRef } from './assess/shared';
+import { SubjectInput } from './assess/ImportMcqs';
 import { QuestionPicker, StudentPicker, type PickedQuestion } from './assess/exam-shared';
 import { checkExam, FIELD_NAME, hasMarks, LAST_STEP, stepOf, STEPS, windowText, type ExamForm as FormState } from './assess/exam-check';
 
@@ -23,14 +24,14 @@ function defaults(): FormState {
   start.setMinutes(0, 0, 0);
   const end = new Date(start.getTime() + 2 * 3600 * 1000);
   return {
-    title: '', instructions: '', semester: '', section: '', start_at: toLocalInput(start.toISOString()), end_at: toLocalInput(end.toISOString()),
+    title: '', subject: '', instructions: '', semester: '', section: '', start_at: toLocalInput(start.toISOString()), end_at: toLocalInput(end.toISOString()),
     duration_minutes: '60', max_attempts: '1', passing_marks: '0', negative_marks: '0', shuffle_questions: false, allow_review: false, require_fullscreen: true, max_violations: '1', mcq_pick: '', coding_pick: '',
   };
 }
 
 function fromDetail(d: ExamDetail): FormState {
   return {
-    title: d.title, instructions: d.instructions, semester: d.semester ? String(d.semester) : '', section: d.section || '',
+    title: d.title, subject: d.subject, instructions: d.instructions, semester: d.semester ? String(d.semester) : '', section: d.section || '',
     start_at: toLocalInput(d.start_at), end_at: toLocalInput(d.end_at), duration_minutes: String(d.duration_minutes),
     max_attempts: String(d.max_attempts), passing_marks: num(d.passing_marks), negative_marks: num(d.negative_marks),
     shuffle_questions: d.shuffle_questions, allow_review: d.allow_review,
@@ -169,7 +170,7 @@ export default function ExamEditor() {
   const save = useMutation({
     mutationFn: async (thenPublish: boolean) => {
       const payload: Record<string, unknown> = {
-        title: form.title.trim(), instructions: form.instructions, semester: form.semester ? Number(form.semester) : null, section: form.section,
+        title: form.title.trim(), subject: form.subject.trim(), instructions: form.instructions, semester: form.semester ? Number(form.semester) : null, section: form.section,
         start_at: fromLocalInput(form.start_at), end_at: fromLocalInput(form.end_at), duration_minutes: Number(form.duration_minutes),
         max_attempts: Number(form.max_attempts), passing_marks: form.passing_marks, negative_marks: form.negative_marks,
         shuffle_questions: form.shuffle_questions, allow_review: form.allow_review,
@@ -270,7 +271,10 @@ export default function ExamEditor() {
           {here.id === 'name' && (
             <Card className="space-y-5 p-5 sm:p-6">
               <Field label="Examination name" required error={error('title')}>
-                <Input value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="Java Fundamentals - Internal Assessment 1" invalid={!!error('title')} maxLength={200} />
+                <Input value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="Internal Assessment 1" invalid={!!error('title')} maxLength={200} />
+              </Field>
+              <Field label="Subject" hint="Optional. Students see it with the examination." error={error('subject')}>
+                <SubjectInput value={form.subject} onChange={(v) => set('subject', v)} invalid={!!error('subject')} />
               </Field>
               <Field label="Instructions" hint="Shown to students before they start and during the examination." error={error('instructions')}>
                 <Textarea value={form.instructions} onChange={(e) => set('instructions', e.target.value)} rows={5} placeholder="Answer all questions. Your answers are saved automatically..." />
@@ -344,7 +348,8 @@ export default function ExamEditor() {
 
           {here.id === 'questions' && (
             <div className="grid items-start gap-6 xl:grid-cols-2">
-              {!locked && <QuestionPicker selected={questions} onAdd={(q) => changeQuestions((qs) => [...qs, { ...q, key: newKey() }])} />}
+              {!locked && <QuestionPicker selected={questions} subject={form.subject}
+                onAdd={(...added) => changeQuestions((qs) => [...qs, ...added.map((q) => ({ ...q, key: newKey() }))])} />}
               <Card className={cn('overflow-hidden', error('questions') && 'border-danger ring-2 ring-danger/30')}>
                 <div className="flex items-baseline justify-between gap-3 border-b px-5 py-4">
                   <h3 className="text-base font-bold">In this examination</h3>
@@ -458,7 +463,7 @@ export default function ExamEditor() {
                 : published && !dirty ? <Alert tone="success" title="This examination is published">Students in this group can see it now. They can start it from {formatDate(fromLocalInput(form.start_at))}.</Alert>
                   : <Alert tone="success" title={published ? 'Everything is filled in' : 'Ready to publish'}>{published ? 'Save to update the published examination.' : 'Press Publish examination to show it to the students.'}</Alert>}
               <Card className="divide-y divide-border overflow-hidden">
-                <Row label="Name" wrong={wrongIn('title', 'instructions')} onEdit={() => showMistakes(0)}>{form.title.trim() || 'No name'}</Row>
+                <Row label="Name" wrong={wrongIn('title', 'subject', 'instructions')} onEdit={() => showMistakes(0)}>{form.title.trim() || 'No name'}{form.subject.trim() && ` (${form.subject.trim()})`}</Row>
                 <Row label="Students" wrong={wrongIn('semester', 'section', 'student_ids')} onEdit={() => showMistakes(1)}>
                   {students.length ? `${students.length} selected student${students.length === 1 ? '' : 's'}` : `${group}${matching === undefined ? '' : ` (${matching} registered)`}`}
                 </Row>

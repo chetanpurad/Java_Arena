@@ -1,16 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { BarChart3, Pencil, UserCheck, UserPlus, UserX, Users } from 'lucide-react';
+import { BarChart3, KeyRound, Pencil, UserCheck, UserPlus, UserX, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/lib/api';
-import type { Department, User } from '@/lib/auth';
+import { useAuth, type Department, type User } from '@/lib/auth';
 import { SECTIONS, SEMESTERS, timeAgo } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
 import {
   Alert, Avatar, Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, IconButton, Input, Modal, PageHeader,
   Pagination, SearchInput, Select, SkeletonRows, Table, Td, Th, Tr,
 } from '@/components/ui';
+
+import StudentAccess, { AccessBadge, AccessButton, AccessChoice, useStudentAccess } from './assess/StudentAccess';
 
 interface StudentPage { count: number; page: number; page_size: number; results: User[] }
 
@@ -168,6 +170,12 @@ const PAGE_SIZE = 25;
 
 export default function Students() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const canManage = !user?.exams_only;      // faculty with examinations only can look students up
+  const [accessOpen, setAccessOpen] = useState(false);
+  const [accessTarget, setAccessTarget] = useState<User | null>(null);
+  const access = useStudentAccess(() => setAccessTarget(null));
   const [params, setParams] = useSearchParams();
   const departments = useDepartments();
   const [search, setSearch] = useState(params.get('search') ?? '');
@@ -216,8 +224,11 @@ export default function Students() {
 
   return (
     <Page wide>
-      <PageHeader title="Students" description="Manage student accounts, academic details and access."
-        actions={<Button variant="primary" icon={UserPlus} onClick={openAdd}>Add student</Button>} />
+      <PageHeader title="Students" description={canManage ? 'Manage student accounts, academic details and access.' : 'Students who can take your examinations.'}
+        actions={canManage && <>
+          {isAdmin && <Button icon={KeyRound} onClick={() => setAccessOpen(true)}>Exams only / Allow all</Button>}
+          <Button variant="primary" icon={UserPlus} onClick={openAdd}>Add student</Button>
+        </>} />
 
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b p-4">
@@ -243,16 +254,16 @@ export default function Students() {
             ? <EmptyState icon={Users} title="No students match these filters" description="Try a different search or clear the filters."
                 action={<Button size="sm" onClick={clear}>Clear filters</Button>} />
             : <EmptyState icon={Users} title="No students yet" description="Students can register themselves, or you can add them here."
-                action={<Button variant="primary" size="sm" icon={UserPlus} onClick={openAdd}>Add student</Button>} />
+                action={canManage && <Button variant="primary" size="sm" icon={UserPlus} onClick={openAdd}>Add student</Button>} />
         ) : (
           <div className={query.isPlaceholderData ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
             <Table>
               <thead>
-                <tr><Th>Student</Th><Th>USN</Th><Th>Department</Th><Th>Sem / Sec</Th><Th>Status</Th><Th>Last seen</Th><Th className="text-right">Actions</Th></tr>
+                <tr><Th>Student</Th><Th>USN</Th><Th>Department</Th><Th>Sem / Sec</Th><Th>Status</Th>{canManage && <Th>Access</Th>}<Th>Last seen</Th>{canManage && <Th className="text-right">Actions</Th>}</tr>
               </thead>
               <tbody>
                 {rows.map((s) => (
-                  <Tr key={s.id} onClick={() => navigate(`/faculty/students/${s.id}`)}>
+                  <Tr key={s.id} onClick={canManage ? () => navigate(`/faculty/students/${s.id}`) : undefined}>
                     <Td>
                       <div className="flex items-center gap-3">
                         <Avatar name={s.full_name} />
@@ -266,15 +277,19 @@ export default function Students() {
                     <Td>{s.department ? <span title={s.department.name}>{s.department.code}</span> : <span className="text-faint">-</span>}</Td>
                     <Td className="tabular whitespace-nowrap">{s.semester ?? '-'} / {s.section || '-'}</Td>
                     <Td><Badge tone={s.is_active ? 'success' : 'neutral'} dot>{s.is_active ? 'Active' : 'Deactivated'}</Badge></Td>
+                    {canManage && <Td onClick={(e) => e.stopPropagation()}>
+                      {isAdmin ? <AccessButton examsOnly={s.exams_only} name={s.full_name} busy={access.isPending} onClick={() => setAccessTarget(s)} />
+                        : <AccessBadge examsOnly={s.exams_only} />}
+                    </Td>}
                     <Td className="whitespace-nowrap text-dim">{s.last_seen_at ? timeAgo(s.last_seen_at) : 'Never'}</Td>
-                    <Td onClick={(e) => e.stopPropagation()}>
+                    {canManage && <Td onClick={(e) => e.stopPropagation()}>
                       {/* Inline actions: a dropdown would be clipped by the scrolling table on the last rows. */}
                       <div className="flex justify-end">
                         <IconButton icon={BarChart3} label={`View performance of ${s.full_name}`} onClick={() => navigate(`/faculty/students/${s.id}`)} />
                         <IconButton icon={Pencil} label={`Edit ${s.full_name}`} onClick={() => { setEditing(s); setFormOpen(true); }} />
                         <IconButton icon={s.is_active ? UserX : UserCheck} label={`${s.is_active ? 'Deactivate' : 'Activate'} ${s.full_name}`}
                           className={s.is_active ? 'hover:text-danger' : 'hover:text-success'} onClick={() => setStatusTarget(s)} /></div>
-                    </Td>
+                    </Td>}
                   </Tr>
                 ))}
               </tbody>
@@ -284,7 +299,13 @@ export default function Students() {
         )}
       </Card>
 
-      <StudentFormModal open={formOpen} onClose={closeForm} student={editing} />
+      <Modal open={!!accessTarget} onClose={() => setAccessTarget(null)} size="lg" title={`What can ${accessTarget?.full_name ?? ''} use?`} description="The change works immediately."
+        footer={<Button variant="ghost" onClick={() => setAccessTarget(null)}>Close</Button>}>
+        {accessTarget && <AccessChoice value={accessTarget.exams_only} onChange={(v) => !access.isPending && access.mutate({ exams_only: v, ids: [accessTarget.id] })}
+          examsText="Only Examinations and My Results." allText="Examinations, coding challenges and practice." />}
+      </Modal>
+      <StudentAccess open={accessOpen} onClose={() => setAccessOpen(false)} />
+      <StudentFormModal open={formOpen && canManage} onClose={closeForm} student={editing} />
       <StudentStatusDialog student={statusTarget} onClose={() => setStatusTarget(null)} />
     </Page>
   );

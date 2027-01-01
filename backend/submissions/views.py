@@ -4,7 +4,7 @@ from rest_framework.generics import get_object_or_404
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsFaculty, IsStudent
+from accounts.permissions import CanPractise, IsFaculty, IsFullFaculty, NotExamsOnly
 from accounts.utils import IPThrottle
 from questions.models import Question
 from questions.views import library_queryset
@@ -52,6 +52,7 @@ class _Exec(APIView):
 
 class PlaygroundRunView(_Exec):
     """Free-form Java scratchpad: compile and run with custom stdin. Nothing is stored."""
+    permission_classes = [NotExamsOnly]
 
     def post(self, request):
         code = read_code(request)
@@ -63,7 +64,7 @@ class PlaygroundRunView(_Exec):
 
 class RunCodeView(_Exec):
     """RUN: custom input, or the sample + public test cases. Hidden cases are never used. Not stored."""
-    permission_classes = [IsStudent]
+    permission_classes = [CanPractise]
 
     def post(self, request):
         code = read_code(request)
@@ -109,7 +110,7 @@ def submission_detail(s, reveal_hidden=False):
 
 class SubmitCodeView(APIView):
     """SUBMIT: evaluated against every configured test case, hidden ones included, and stored."""
-    permission_classes = [IsStudent]
+    permission_classes = [CanPractise]
     throttle_classes = [IPThrottle]
     throttle_scope = 'submit'
 
@@ -127,7 +128,7 @@ class SubmitCodeView(APIView):
 
 
 class MySubmissionsView(APIView):
-    permission_classes = [IsStudent]
+    permission_classes = [CanPractise]
 
     def get(self, request):
         from exams.services import withheld_submission_ids
@@ -149,6 +150,9 @@ class SubmissionDetailView(APIView):
             # Exam code stays out of reach until faculty release that examination's results.
             from exams.services import withheld_submission_ids
             qs = qs.filter(student=request.user).exclude(pk__in=withheld_submission_ids(request.user))
+        elif request.user.exams_only:
+            from exams.models import StudentAnswer
+            qs = qs.filter(pk__in=StudentAnswer.objects.filter(attempt__exam__created_by=request.user).values('submission_id'))
         s = get_object_or_404(qs, pk=pk)
         data = submission_detail(s, reveal_hidden=request.user.is_faculty)
         if request.user.is_faculty:
@@ -158,7 +162,7 @@ class SubmissionDetailView(APIView):
 
 # ---- Faculty ---------------------------------------------------------------------------
 class FacultySubmissionsView(APIView):
-    permission_classes = [IsFaculty]
+    permission_classes = [IsFullFaculty]
 
     def get(self, request):
         p = request.query_params
@@ -186,7 +190,7 @@ class FacultyTestRunView(_Exec):
     Test-before-publish: faculty run a reference solution against the DRAFT test
     cases and driver sent in the request. Nothing is stored.
     """
-    permission_classes = [IsFaculty]
+    permission_classes = [IsFullFaculty]
 
     def post(self, request):
         code = read_code(request)

@@ -35,10 +35,11 @@ export default function Exams() {
     mutationFn: async (exam: ExamListRow) => {
       const d = await api.get<ExamDetail>(`/api/exams/faculty/${exam.id}/`);
       return api.post<ExamDetail>('/api/exams/faculty/', {
-        title: `${d.title} (copy)`.slice(0, 200), instructions: d.instructions, semester: d.semester, section: d.section,
+        title: `${d.title} (copy)`.slice(0, 200), subject: d.subject, instructions: d.instructions, semester: d.semester, section: d.section,
         start_at: d.start_at, end_at: d.end_at, duration_minutes: d.duration_minutes, passing_marks: d.passing_marks,
         negative_marks: d.negative_marks, max_attempts: d.max_attempts, shuffle_questions: d.shuffle_questions,
-        allow_review: d.allow_review, questions: d.questions.map((q) => ({ type: q.type, id: q.id, marks: q.marks })),
+        allow_review: d.allow_review, require_fullscreen: d.require_fullscreen, max_violations: d.max_violations,
+        mcq_pick: d.mcq_pick, coding_pick: d.coding_pick, questions: d.questions.map((q) => ({ type: q.type, id: q.id, marks: q.marks })),
         student_ids: d.students.map((s) => s.id),
       });
     },
@@ -65,7 +66,7 @@ export default function Exams() {
 
   return (
     <Page wide>
-      <PageHeader title="Examinations" description="Create, schedule and publish Java examinations (MCQ, coding or mixed)."
+      <PageHeader title="Examinations" description="Create, schedule and publish examinations (MCQ, coding or mixed)."
         actions={<Link to="/faculty/exams/new"><Button variant="primary" icon={Plus}>Create examination</Button></Link>} />
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <Tabs className="flex-1" value={filter} onChange={setFilter} tabs={[
@@ -99,7 +100,7 @@ export default function Exams() {
                     <Tr key={e.id} onClick={() => navigate(`/faculty/exams/${e.id}`)}>
                       <Td>
                         <div className="max-w-xs truncate font-medium">{e.title}</div>
-                        <div className="mt-1"><KindBadge kind={e.kind} /></div>
+                        <div className="mt-1 flex items-center gap-2"><KindBadge kind={e.kind} />{e.subject && <span className="text-xs text-dim">{e.subject}</span>}</div>
                       </Td>
                       <Td className="whitespace-nowrap text-dim">{audienceLabel(e)}</Td>
                       <Td className="whitespace-nowrap text-dim"><div>{formatDate(e.start_at)}</div><div className="text-faint">to {formatDate(e.end_at)}</div></Td>

@@ -23,7 +23,8 @@ Decimals (marks, scores) are returned as strings, e.g. `"9.50"`. Dates are ISO-8
 | GET, POST | `/team/invites/` | A | POST `{email, full_name?, department?}` -> Invite + `invite_link` (shown once) |
 | DELETE | `/team/invites/{id}/` | A | revoke a pending invite |
 | GET | `/team/faculty/` | A | `[User]` |
-| PATCH | `/team/faculty/{id}/` | A | `{is_active}` |
+| PATCH | `/team/faculty/{id}/` | A | `{is_active?, exams_only?}` |
+| GET, POST | `/students/access/` | A | who may use what: POST `{exams_only, ids?}` or `{exams_only, semester?, section?, new_students?}` |
 | GET, POST | `/students/` | F | GET `?search=&semester=&section=&department=&status=active|inactive&page=&page_size=` -> `{count, page, page_size, results: [User]}`; POST same body as register (+ optional `is_active`) |
 | GET, PATCH | `/students/{id}/` | F | PATCH any of `{full_name, usn, email, department, semester, section, password, is_active}` |
 | GET | `/audit/` | F | `[{id, actor, action, target_type, target_id, summary, ip_address, created_at}]` |
@@ -50,7 +51,10 @@ Questions carry no marks of their own. Marks are given per examination (`questio
 |---|---|---|---|
 | GET, POST | `/faculty/coding/` | F | list `?topic=&difficulty=&active=true|false&search=`; plain array |
 | GET, PATCH, DELETE | `/faculty/coding/{id}/` | F | sending `test_cases` replaces all of them. DELETE -> 409 if used in an exam |
-| GET, POST | `/faculty/mcq/` | F | same filters |
+| GET, POST | `/faculty/mcq/` | F | same filters, and `subject` |
+| GET | `/faculty/mcq/subjects/` | F | subjects used so far |
+| GET | `/faculty/mcq/import-sample/` | F | sample Excel file |
+| POST | `/faculty/mcq/import/` | F | multipart `file` (.xlsx, .csv), `subject`; only checks unless `save=1` -> `{questions, errors, new, saved}` |
 | GET, PATCH, DELETE | `/faculty/mcq/{id}/` | F | sending `options` replaces all options (2-8; single-answer needs exactly one correct) |
 | GET | `/problems/` | S | `?topic=&difficulty=&status=solved|unsolved|attempted&type=program|function&search=` -> `{results: [ProblemBrief], solved_count, total_count}` |
 | GET | `/problems/{id}/` | S | ProblemDetail (never includes hidden cases or driver code) |

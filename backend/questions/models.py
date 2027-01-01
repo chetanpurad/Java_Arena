@@ -86,6 +86,7 @@ class MCQQuestion(models.Model):
     difficulty = models.CharField(max_length=10, choices=DIFFICULTY_CHOICES, default='Easy', db_index=True)
     topic = models.ForeignKey('learning.Topic', null=True, blank=True, on_delete=models.SET_NULL,
                               related_name='mcq_questions')
+    subject = models.CharField(max_length=80, blank=True, default='', db_index=True)      # MCQs can be for any subject
     allow_multiple = models.BooleanField(default=False)               # multiple-answer question
     is_active = models.BooleanField(default=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')

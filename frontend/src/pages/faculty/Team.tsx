@@ -10,10 +10,11 @@ import {
   Alert, Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Field, IconButton, Input, Modal, PageHeader, QueryState, Select,
   SkeletonRows, Table, Td, Th, Tr,
 } from '@/components/ui';
+import { AccessBadge, AccessButton, AccessChoice } from './assess/StudentAccess';
 import { useDepartments } from './Students';
 
 interface Invite {
-  id: number; email: string; full_name: string; department: Department | null; invited_by: string;
+  id: number; email: string; full_name: string; department: Department | null; exams_only: boolean; invited_by: string;
   created_at: string; expires_at: string; status: 'pending' | 'accepted' | 'expired'; invite_link?: string;
 }
 
@@ -25,17 +26,18 @@ function InviteModal({ open, onClose }: { open: boolean; onClose: () => void }) 
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [department, setDepartment] = useState('');
+  const [examsOnly, setExamsOnly] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [created, setCreated] = useState<Invite | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const reset = () => { setEmail(''); setName(''); setDepartment(''); setErrors({}); setFormError(''); setCreated(null); setCopied(false); };
+  const reset = () => { setEmail(''); setName(''); setDepartment(''); setExamsOnly(true); setErrors({}); setFormError(''); setCreated(null); setCopied(false); };
   const close = () => { reset(); onClose(); };
 
   const invite = useMutation({
     mutationFn: () => api.post<Invite>('/api/auth/team/invites/', {
-      email: email.trim(), full_name: name.trim(), ...(department ? { department: Number(department) } : {}),
+      email: email.trim(), full_name: name.trim(), exams_only: examsOnly, ...(department ? { department: Number(department) } : {}),
     }),
     onSuccess: (data) => {
       setCreated(data);
@@ -97,6 +99,10 @@ function InviteModal({ open, onClose }: { open: boolean; onClose: () => void }) 
         <Field label="Email" required error={errors.email}>
           <Input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setErrors({}); }} invalid={!!errors.email} autoFocus placeholder="name@college.edu" />
         </Field>
+        <div>
+          <div className="mb-1.5 text-[0.8125rem] font-semibold">What can this person use?</div>
+          <AccessChoice value={examsOnly} onChange={setExamsOnly} examsText="Own MCQ examinations in any subject, with Excel upload and results." allText="Also coding problems, all examinations and student accounts." />
+        </div>
         <Field label="Full name" hint="Optional. The invitee can change it when accepting." error={errors.full_name}>
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
@@ -128,6 +134,17 @@ export default function Team() {
       toast.success(u.is_active ? `${u.full_name} reactivated` : `${u.full_name} deactivated`);
       qc.invalidateQueries({ queryKey: ['team-faculty'] });
       setStatusTarget(null);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const [accessTarget, setAccessTarget] = useState<User | null>(null);
+  const setAccess = useMutation({
+    mutationFn: ({ person, examsOnly }: { person: User; examsOnly: boolean }) => api.patch<User>(`/api/auth/team/faculty/${person.id}/`, { exams_only: examsOnly }),
+    onSuccess: (u) => {
+      toast.success(u.exams_only ? `${u.full_name} can now only conduct examinations` : `${u.full_name} can now use everything`);
+      qc.invalidateQueries({ queryKey: ['team-faculty'] });
+      setAccessTarget(null);
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -166,7 +183,7 @@ export default function Team() {
           <QueryState query={faculty} skeleton={<SkeletonRows rows={4} />}>
             {(rows) => rows.length === 0 ? <EmptyState icon={UsersRound} title="No faculty accounts" /> : (
               <Table>
-                <thead><tr><Th>Name</Th><Th>Role</Th><Th>Department</Th><Th>Status</Th><Th>Last sign in</Th><Th className="text-right">Access</Th></tr></thead>
+                <thead><tr><Th>Name</Th><Th>Role</Th><Th>Department</Th><Th>Status</Th><Th>Access</Th><Th>Last sign in</Th><Th className="text-right">Actions</Th></tr></thead>
                 <tbody>
                   {rows.map((f) => {
                     const self = f.id === user?.id;
@@ -185,6 +202,7 @@ export default function Team() {
                         <Td><Badge tone={f.role === 'admin' ? 'accent' : 'neutral'} className="capitalize">{f.role}</Badge></Td>
                         <Td>{f.department ? <span title={f.department.name}>{f.department.code}</span> : <span className="text-faint">-</span>}</Td>
                         <Td><Badge tone={f.is_active ? 'success' : 'neutral'} dot>{f.is_active ? 'Active' : 'Deactivated'}</Badge></Td>
+                        <Td>{locked ? <AccessBadge examsOnly={f.exams_only} /> : <AccessButton examsOnly={f.exams_only} name={f.full_name} onClick={() => setAccessTarget(f)} />}</Td>
                         <Td className="whitespace-nowrap text-dim">{f.last_login ? timeAgo(f.last_login) : 'Never'}</Td>
                         <Td className="text-right">
                           {locked
@@ -235,6 +253,11 @@ export default function Team() {
         </Card>
       </div>
 
+      <Modal open={!!accessTarget} onClose={() => setAccessTarget(null)} size="lg" title={`What can ${accessTarget?.full_name ?? ''} use?`} description="The change works immediately."
+        footer={<Button variant="ghost" onClick={() => setAccessTarget(null)}>Close</Button>}>
+        {accessTarget && <AccessChoice value={accessTarget.exams_only} onChange={(v) => !setAccess.isPending && setAccess.mutate({ person: accessTarget, examsOnly: v })}
+          examsText="Own MCQ examinations in any subject, with Excel upload and results." allText="Also coding problems, all examinations and student accounts." />}
+      </Modal>
       <InviteModal open={inviteOpen} onClose={() => setInviteOpen(false)} />
       <ConfirmDialog open={!!statusTarget} onClose={() => setStatusTarget(null)} onConfirm={() => statusTarget && toggle.mutate(statusTarget)}
         loading={toggle.isPending} danger={deactivating} confirmLabel={deactivating ? 'Deactivate' : 'Activate'}

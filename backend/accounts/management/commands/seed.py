@@ -244,7 +244,7 @@ class Command(BaseCommand):
         mcqs = []
         for topic, statement, snippet, options, correct, explanation in MCQS:
             m, created = MCQQuestion.objects.get_or_create(statement=statement, defaults=dict(
-                topic=topics[topic], code_snippet=snippet, explanation=explanation, difficulty='Easy',
+                subject='Java', topic=topics[topic], code_snippet=snippet, explanation=explanation, difficulty='Easy',
                 allow_multiple=len(correct) > 1, created_by=faculty))
             if created:
                 MCQOption.objects.bulk_create([MCQOption(question=m, text=t, is_correct=i in correct, order=i)

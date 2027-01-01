@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { Avatar, IconButton, Menu, MenuItem } from './ui';
 import { playGoodbye } from './motion';
 
-interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; adminOnly?: boolean }
+interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; adminOnly?: boolean; /** Hidden when the administrator allows examinations only. */ full?: boolean }
 interface NavGroup { title?: string; items: NavItem[] }
 
 const FACULTY_NAV: NavGroup[] = [
@@ -19,8 +19,8 @@ const FACULTY_NAV: NavGroup[] = [
   ] },
   { title: 'Assess', items: [
     { to: '/faculty/question-bank', label: 'Question Bank', icon: ListChecks },
-    { to: '/faculty/problems', label: 'Coding Problems', icon: Code2 },
-    { to: '/faculty/topic-progress', label: 'Topic Progress', icon: BarChart3 },
+    { to: '/faculty/problems', label: 'Coding Problems', icon: Code2, full: true },
+    { to: '/faculty/topic-progress', label: 'Topic Progress', icon: BarChart3, full: true },
     { to: '/faculty/exams', label: 'Examinations', icon: ClipboardList },
     { to: '/faculty/results', label: 'Results', icon: Trophy },
   ] },
@@ -32,14 +32,14 @@ const FACULTY_NAV: NavGroup[] = [
 ];
 
 const STUDENT_NAV: NavGroup[] = [
-  { items: [{ to: '/student', label: 'Dashboard', icon: LayoutDashboard, end: true }] },
+  { items: [{ to: '/student', label: 'Dashboard', icon: LayoutDashboard, end: true, full: true }] },
   { title: 'Practice', items: [
-    { to: '/student/practice', label: 'Practice', icon: Terminal },
-    { to: '/student/challenges', label: 'Coding Challenges', icon: Code2 },
+    { to: '/student/practice', label: 'Practice', icon: Terminal, full: true },
+    { to: '/student/challenges', label: 'Coding Challenges', icon: Code2, full: true },
   ] },
   { title: 'Assess', items: [
     { to: '/student/exams', label: 'Examinations', icon: ClipboardList },
-    { to: '/student/submissions', label: 'My Submissions', icon: History },
+    { to: '/student/submissions', label: 'My Submissions', icon: History, full: true },
     { to: '/student/results', label: 'My Results', icon: FileText },
   ] },
   { title: 'Account', items: [
@@ -63,13 +63,14 @@ export function Logo({ className }: { className?: string }) {
 
 function Sidebar({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () => void }) {
   const { user } = useAuth();
+  const allowed = groups.map((g) => ({ ...g, items: g.items.filter((i) => (!i.adminOnly || user?.role === 'admin') && (!i.full || !user?.exams_only)) })).filter((g) => g.items.length);
   return (
     <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Main">
-      {groups.map((group, i) => (
+      {allowed.map((group, i) => (
         <div key={i}>
           {group.title && <div className="eyebrow mb-1.5 px-2.5">{group.title}</div>}
           <ul className="space-y-0.5">
-            {group.items.filter((item) => !item.adminOnly || user?.role === 'admin').map((item) => (
+            {group.items.map((item) => (
               <li key={item.to}>
                 <NavLink to={item.to} end={item.end} onClick={onNavigate}
                   className={({ isActive }) => cn('nav-link group flex items-center gap-2.5 rounded-xl border px-2.5 py-[0.4rem] text-sm font-medium transition-colors',

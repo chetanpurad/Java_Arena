@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { Code2, Copy, Eye, EyeOff, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Code2, Copy, Eye, EyeOff, FileSpreadsheet, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage } from '@/lib/api';
-import { difficultyTone } from '@/lib/utils';
+import { useAuth } from '@/lib/auth';
+import { cn, difficultyTone } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
 import {
   Badge, Button, Card, ConfirmDialog, EmptyState, IconButton, PageHeader, Pagination, QueryState, SearchInput, Select, SkeletonRows,
   Table, Td, Th, Tr,
 } from '@/components/ui';
 import { BankTabs, DIFFICULTIES, InUseDialog, keys, useDebounced, useTopicOptions, type Mcq } from './assess/shared';
+import ImportMcqs, { useSubjects } from './assess/ImportMcqs';
 
 const PAGE_SIZE = 25;
 
@@ -19,6 +21,10 @@ export default function QuestionBank() {
   const qc = useQueryClient();
   const { options: topics } = useTopicOptions();
   const [search, setSearch] = useState('');
+  const examsOnly = !!useAuth().user?.exams_only;
+  const subjects = useSubjects();
+  const [subject, setSubject] = useState('');
+  const [importing, setImporting] = useState(false);
   const [topic, setTopic] = useState('');
   const [difficulty, setDifficulty] = useState('');
   const [status, setStatus] = useState('');
@@ -26,10 +32,10 @@ export default function QuestionBank() {
   const [toDelete, setToDelete] = useState<Mcq | null>(null);
   const [inUse, setInUse] = useState<{ mcq: Mcq; message: string } | null>(null);
   const debounced = useDebounced(search.trim());
-  const filters = { search: debounced, topic, difficulty, active: status };
-  const filtered = !!(debounced || topic || difficulty || status);
+  const filters = { search: debounced, subject, topic, difficulty, active: status };
+  const filtered = !!(debounced || subject || topic || difficulty || status);
 
-  useEffect(() => setPage(1), [debounced, topic, difficulty, status]);
+  useEffect(() => setPage(1), [debounced, subject, topic, difficulty, status]);
 
   const query = useQuery({
     queryKey: [...keys.mcq, 'list', filters],
@@ -46,7 +52,7 @@ export default function QuestionBank() {
 
   const duplicate = useMutation({
     mutationFn: (m: Mcq) => api.post<Mcq>('/api/questions/faculty/mcq/', {
-      statement: m.statement, code_snippet: m.code_snippet, explanation: m.explanation, difficulty: m.difficulty,
+      subject: m.subject, statement: m.statement, code_snippet: m.code_snippet, explanation: m.explanation, difficulty: m.difficulty,
       topic: m.topic, allow_multiple: m.allow_multiple, is_active: m.is_active,
       options: m.options.map((o) => ({ text: o.text, is_correct: o.is_correct })),
     }),
@@ -75,21 +81,28 @@ export default function QuestionBank() {
     };
   }, [query.data]);
 
-  const clear = () => { setSearch(''); setTopic(''); setDifficulty(''); setStatus(''); };
+  const clear = () => { setSearch(''); setSubject(''); setTopic(''); setDifficulty(''); setStatus(''); };
 
   return (
     <Page>
-      <PageHeader title="Question Bank" description="Multiple choice questions and coding problems used in practice and examinations."
-        actions={<Link to="/faculty/question-bank/new"><Button variant="primary" icon={Plus}>New MCQ</Button></Link>} />
+      <PageHeader title="Question Bank" description={examsOnly ? 'Your multiple choice questions, in any subject.' : 'Multiple choice questions in any subject and coding problems.'}
+        actions={<>
+          <Button icon={FileSpreadsheet} onClick={() => setImporting(true)}>Upload Excel</Button>
+          <Link to="/faculty/question-bank/new"><Button variant="primary" icon={Plus}>New MCQ</Button></Link>
+        </>} />
       <BankTabs active="mcq" />
 
       <Card className="overflow-hidden">
-        <div className="grid gap-3 border-b p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_14rem_10rem_10rem]">
+        <div className={cn('grid gap-3 border-b p-4 sm:grid-cols-2', examsOnly ? 'lg:grid-cols-[minmax(0,1fr)_11rem_10rem_10rem]' : 'lg:grid-cols-[minmax(0,1fr)_10rem_12rem_9rem_9rem]')}>
           <SearchInput value={search} onChange={setSearch} placeholder="Search question statements..." />
-          <Select aria-label="Filter by topic" value={topic} onChange={(e) => setTopic(e.target.value)}>
+          <Select aria-label="Filter by subject" value={subject} onChange={(e) => setSubject(e.target.value)}>
+            <option value="">All subjects</option>
+            {subjects.map((s) => <option key={s} value={s}>{s}</option>)}
+          </Select>
+          {!examsOnly && <Select aria-label="Filter by topic" value={topic} onChange={(e) => setTopic(e.target.value)}>
             <option value="">All topics</option>
             {topics.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-          </Select>
+          </Select>}
           <Select aria-label="Filter by difficulty" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
             <option value="">All difficulties</option>
             {DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}
@@ -118,7 +131,7 @@ export default function QuestionBank() {
             </div>
             <Table>
               <thead>
-                <tr><Th>Question</Th><Th>Topic</Th><Th>Difficulty</Th><Th>Type</Th><Th className="text-right">Options</Th><Th>Status</Th><Th className="text-right">Actions</Th></tr>
+                <tr><Th>Question</Th><Th>Subject</Th><Th>Difficulty</Th><Th>Type</Th><Th className="text-right">Options</Th><Th>Status</Th><Th className="text-right">Actions</Th></tr>
               </thead>
               <tbody>
                 {rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((m) => (
@@ -129,7 +142,7 @@ export default function QuestionBank() {
                         {m.code_snippet.trim() && <Badge className="shrink-0"><Code2 className="h-3 w-3" />code</Badge>}
                       </div>
                     </Td>
-                    <Td className="max-w-[12rem] truncate text-dim">{m.topic_title || '-'}</Td>
+                    <Td className="max-w-[12rem] text-dim"><div className="truncate">{m.subject || '-'}</div>{m.topic_title && <div className="truncate text-xs text-faint">{m.topic_title}</div>}</Td>
                     <Td><Badge tone={difficultyTone(m.difficulty)}>{m.difficulty}</Badge></Td>
                     <Td className="whitespace-nowrap text-dim">{m.allow_multiple ? 'Multiple answer' : 'Single answer'}</Td>
                     <Td className="tabular text-right text-dim">{m.options.length}</Td>
@@ -152,6 +165,7 @@ export default function QuestionBank() {
         </QueryState>
       </Card>
 
+      <ImportMcqs open={importing} onClose={() => setImporting(false)} defaultSubject={subject} />
       <ConfirmDialog open={!!toDelete} onClose={() => setToDelete(null)} onConfirm={() => toDelete && remove.mutate(toDelete)}
         title="Delete this question?" danger confirmLabel="Delete" loading={remove.isPending}
         description={<>This permanently removes the question and its answer options. <span className="mt-2 block truncate font-medium text-fg">{toDelete?.statement}</span></>} />

@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, CircleDashed, ExternalLink, RefreshCw, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, errorMessage } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { cn, formatDate, num } from '@/lib/utils';
 import { Page } from '@/components/AppShell';
 import { Alert, Badge, Button, Card, ConfirmDialog, EmptyState, PageHeader, ProgressRing, QueryState, Skeleton } from '@/components/ui';
@@ -90,6 +91,7 @@ export default function AttemptDetail() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [confirm, setConfirm] = useState(false);
+  const examsOnly = !!useAuth().user?.exams_only;
   const query = useQuery({
     queryKey: keys.attempt(id),
     queryFn: () => api.get<AttemptData>(`/api/exams/faculty/attempts/${id}/`),
@@ -120,7 +122,7 @@ export default function AttemptDetail() {
                 title={<span className="flex flex-wrap items-center gap-3">{a.student.full_name}
                   {a.status === 'in_progress' ? <Badge tone="info">In progress</Badge> : a.evaluated ? (a.malpractice ? <Badge tone="danger" dot>Malpractice</Badge> : <Badge tone={a.passed ? 'success' : 'danger'}>{a.passed ? 'Pass' : 'Fail'}</Badge>) : <Badge>Evaluating</Badge>}</span>}
                 description={<>Attempt #{a.attempt_no} of <Link className="font-medium text-accent-text hover:underline" to={`/faculty/exams/${a.exam.id}`}>{a.exam.title}</Link>
-                  {' - '}<Link className="font-medium text-accent-text hover:underline" to={`/faculty/students/${a.student.id}`}>Student profile</Link></>}
+                  {!examsOnly && <>{' - '}<Link className="font-medium text-accent-text hover:underline" to={`/faculty/students/${a.student.id}`}>Student profile</Link></>}</>}
                 actions={hasCoding && a.status !== 'in_progress' && <Button icon={RefreshCw} onClick={() => setConfirm(true)}>Re-evaluate coding answers</Button>} />
 
               {!a.evaluated && a.status !== 'in_progress' && (
