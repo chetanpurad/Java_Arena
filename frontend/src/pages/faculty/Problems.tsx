@@ -13,6 +13,7 @@ import {
 import {
   BankTabs, DIFFICULTIES, InUseDialog, keys, useDebounced, useTopicOptions, type CodingProblem,
 } from './assess/shared';
+import { BulkBar, RowCheckbox, useSelection } from './assess/bulk';
 
 const PAGE_SIZE = 25;
 
@@ -30,6 +31,8 @@ export default function Problems() {
   const debounced = useDebounced(search.trim());
   const filters = { search: debounced, topic, difficulty, active: status };
   const filtered = !!(debounced || topic || difficulty || status);
+
+  const selection = useSelection(filters);
 
   useEffect(() => setPage(1), [debounced, topic, difficulty, status]);
 
@@ -107,17 +110,21 @@ export default function Problems() {
                 <span>{summary.fn} function-style</span>
                 {query.isFetching && <span className="text-faint">Updating...</span>}
               </div>
+              <BulkBar url="/api/questions/faculty/coding/bulk/" queryKey={keys.coding} rows={rows} selection={selection} busy={query.isPlaceholderData} noun="problem"
+                words={{ activate: 'Publish', deactivate: 'Unpublish', activated: 'published', deactivated: 'unpublished' }}
+                deleteNote="This permanently removes the selected problems, their test cases and all student submissions for them." />
               <Table>
                 <thead>
                   <tr>
-                    <Th>Problem</Th><Th>Topic</Th><Th>Difficulty</Th><Th>Test cases</Th>
+                    <Th className="w-px pr-0"><span className="sr-only">Select</span></Th><Th>Problem</Th><Th>Topic</Th><Th>Difficulty</Th><Th>Test cases</Th>
                     <Th>Type</Th><Th>Status</Th><Th className="text-right">Actions</Th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((p) => {
                     return (
-                      <Tr key={p.id}>
+                      <Tr key={p.id} className={selection.ids.has(p.id) ? 'bg-accent-soft/40' : undefined}>
+                        <Td className="w-px pr-0"><RowCheckbox checked={selection.ids.has(p.id)} onChange={() => selection.toggle(p.id)} label={p.title} /></Td>
                         <Td className="max-w-xs">
                           <Link to={`/faculty/problems/${p.id}`} className="block truncate font-medium hover:text-accent-text hover:underline" title={p.title}>{p.title}</Link>
                           {p.kind === 'debug' && <Badge tone="warning" className="mt-1">Debug the code{p.bug_count > 0 ? ` - ${p.bug_count} ${p.bug_count === 1 ? 'bug' : 'bugs'}` : ''}</Badge>}

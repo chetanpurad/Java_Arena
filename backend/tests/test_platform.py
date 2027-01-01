@@ -945,6 +945,27 @@ class ExamsOnlyTests(Base):
     def upload(self, client, file, **data):
         return client.post('/api/questions/faculty/mcq/import/', {'file': file, **data}, format='multipart')
 
+    def test_one_action_for_many_questions(self):
+        from questions.models import MCQQuestion, Question
+        self.exam()                                     # uses self.mcq and self.problem
+        mine, other = (MCQQuestion.objects.create(statement=f'Q {n}', created_by=u) for n, u in enumerate((self.examiner, self.faculty)))
+        ids = [self.mcq.id, mine.id, other.id]
+        url = '/api/questions/faculty/mcq/bulk/'
+        e, f = self.client_for(self.examiner), self.client_for(self.faculty)
+        # Faculty with examinations only change their own questions, whatever ids they send.
+        self.assertEqual(e.post(url, {'action': 'deactivate', 'ids': ids}, format='json').json(), {'done': 1, 'in_use': 0})
+        self.assertEqual(set(MCQQuestion.objects.filter(is_active=False, id__in=ids).values_list('id', flat=True)), {mine.id})
+        self.assertEqual(e.post('/api/questions/faculty/coding/bulk/', {'action': 'delete', 'ids': [self.problem.id]}, format='json').status_code, 403)
+        self.assertEqual(f.post(url, {'action': 'activate', 'ids': ids}, format='json').json(), {'done': 1, 'in_use': 0})
+        # A question of an examination survives; the others go.
+        self.assertEqual(f.post(url, {'action': 'delete', 'ids': ids}, format='json').json(), {'done': 2, 'in_use': 1})
+        self.assertEqual(list(MCQQuestion.objects.filter(id__in=ids).values_list('id', flat=True)), [self.mcq.id])
+        self.assertEqual(f.post('/api/questions/faculty/coding/bulk/', {'action': 'delete', 'ids': [self.problem.id]}, format='json').json(), {'done': 0, 'in_use': 1})
+        self.assertTrue(Question.objects.filter(id=self.problem.id).exists())
+        for bad in ({'action': 'delete', 'ids': []}, {'action': 'delete'}, {'action': 'x', 'ids': ids}, {'action': 'delete', 'ids': ['1']}):
+            self.assertEqual(f.post(url, bad, format='json').status_code, 400)
+        self.assertEqual(self.client_for(self.student).post(url, {'action': 'delete', 'ids': ids}, format='json').status_code, 403)
+
     def test_faculty_with_exams_only_reach_only_their_own_examinations(self):
         f = self.client_for(self.examiner)
         theirs = self.exam()

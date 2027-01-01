@@ -12,6 +12,7 @@ import {
   Table, Td, Th, Tr,
 } from '@/components/ui';
 import { BankTabs, DIFFICULTIES, InUseDialog, keys, useDebounced, useTopicOptions, type Mcq } from './assess/shared';
+import { BulkBar, RowCheckbox, useSelection } from './assess/bulk';
 import ImportMcqs, { useSubjects } from './assess/ImportMcqs';
 
 const PAGE_SIZE = 25;
@@ -34,6 +35,8 @@ export default function QuestionBank() {
   const debounced = useDebounced(search.trim());
   const filters = { search: debounced, subject, topic, difficulty, active: status };
   const filtered = !!(debounced || subject || topic || difficulty || status);
+
+  const selection = useSelection(filters);
 
   useEffect(() => setPage(1), [debounced, subject, topic, difficulty, status]);
 
@@ -129,13 +132,17 @@ export default function QuestionBank() {
               <span>{summary.multiple} multiple-answer</span>
               {query.isFetching && <span className="text-faint">Updating...</span>}
             </div>
+            <BulkBar url="/api/questions/faculty/mcq/bulk/" queryKey={keys.mcq} rows={rows} selection={selection} busy={query.isPlaceholderData} noun="question"
+              words={{ activate: 'Activate', deactivate: 'Deactivate', activated: 'activated', deactivated: 'deactivated' }}
+              deleteNote="This permanently removes the selected questions and their answer options." />
             <Table>
               <thead>
-                <tr><Th>Question</Th><Th>Subject</Th><Th>Difficulty</Th><Th>Type</Th><Th className="text-right">Options</Th><Th>Status</Th><Th className="text-right">Actions</Th></tr>
+                <tr><Th className="w-px pr-0"><span className="sr-only">Select</span></Th><Th>Question</Th><Th>Subject</Th><Th>Difficulty</Th><Th>Type</Th><Th className="text-right">Options</Th><Th>Status</Th><Th className="text-right">Actions</Th></tr>
               </thead>
               <tbody>
                 {rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((m) => (
-                  <Tr key={m.id}>
+                  <Tr key={m.id} className={selection.ids.has(m.id) ? 'bg-accent-soft/40' : undefined}>
+                    <Td className="w-px pr-0"><RowCheckbox checked={selection.ids.has(m.id)} onChange={() => selection.toggle(m.id)} label={m.statement} /></Td>
                     <Td className="max-w-md">
                       <div className="flex items-center gap-2">
                         <Link to={`/faculty/question-bank/${m.id}`} className="block min-w-0 truncate font-medium hover:text-accent-text hover:underline" title={m.statement}>{m.statement}</Link>

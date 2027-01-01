@@ -52,6 +52,7 @@ Questions carry no marks of their own. Marks are given per examination (`questio
 | GET, POST | `/faculty/coding/` | F | list `?topic=&difficulty=&active=true|false&search=`; plain array |
 | GET, PATCH, DELETE | `/faculty/coding/{id}/` | F | sending `test_cases` replaces all of them. DELETE -> 409 if used in an exam |
 | GET, POST | `/faculty/mcq/` | F | same filters, and `subject` |
+| POST | `/faculty/mcq/bulk/`, `/faculty/coding/bulk/` | F | `{action: activate\|deactivate\|delete, ids}` -> `{done, in_use}`; questions used in an examination are not deleted |
 | GET | `/faculty/mcq/subjects/` | F | subjects used so far |
 | GET | `/faculty/mcq/import-sample/` | F | sample Excel file |
 | POST | `/faculty/mcq/import/` | F | multipart `file` (.xlsx, .csv), `subject`; only checks unless `save=1` -> `{questions, errors, new, saved}` |

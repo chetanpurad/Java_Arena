@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 
 from accounts.permissions import CanPractise, IsFaculty, IsFullFaculty
 from accounts.utils import audit
+from exams.models import ExamQuestion
 from submissions.models import Submission
 from . import importer
 from .models import Question, MCQOption, MCQQuestion
@@ -55,12 +56,42 @@ class _BankViewSet(viewsets.ModelViewSet):
                                        'examination first, or unpublish it instead.'}, status=409)
         return Response(status=204)
 
+    @action(detail=False, methods=['post'])
+    def bulk(self, request):
+        """
+        One action for many questions: {action: activate|deactivate|delete, ids: [..]} -> {done, in_use}.
+        Questions used in an examination are never deleted; in_use says how many were kept for that reason.
+        """
+        ids, what = request.data.get('ids'), request.data.get('action')
+        if what not in ('activate', 'deactivate', 'delete'):
+            raise ValidationError({'action': 'Choose activate, deactivate or delete.'})
+        if not isinstance(ids, list) or not ids or len(ids) > 5000 or any(type(i) is not int for i in ids):
+            raise ValidationError({'ids': 'Select at least one question.'})
+        model = self.get_queryset().model
+        allowed = list(self.get_queryset().filter(pk__in=ids).values_list('pk', flat=True))     # only what this person can see
+        rows, kept = model.objects.filter(pk__in=allowed), 0
+        if what == 'delete':
+            used = set(ExamQuestion.objects.filter(**{f'{self.exam_field}__in': allowed}).values_list(self.exam_field, flat=True))
+            kept = len(used)
+            try:
+                with transaction.atomic():
+                    rows.exclude(pk__in=used).delete()
+            except ProtectedError:          # put into an examination at this very moment
+                return Response({'detail': 'Some of these questions were just added to an examination. Please try again.'}, status=409)
+            done = len(allowed) - kept
+        else:
+            value = what == 'activate'
+            done = rows.exclude(is_active=value).update(is_active=value)
+        audit(request, f'{self.audit_name}.bulk_{what}', summary=f'{done} questions', ids=allowed[:200])
+        return Response({'done': done, 'in_use': kept})
+
 
 class FacultyQuestionViewSet(_BankViewSet):
     """Coding problems. The bank is shared across faculty; every change is audit-logged."""
     permission_classes = [IsFullFaculty]
     serializer_class = QuestionSerializer
     audit_name = 'coding_problem'
+    exam_field = 'coding_id'
 
     def search_q(self, s):
         return Q(title__icontains=s) | Q(description__icontains=s)
@@ -81,6 +112,7 @@ def visible_mcqs(user):
 class FacultyMCQViewSet(_BankViewSet):
     serializer_class = MCQSerializer
     audit_name = 'mcq'
+    exam_field = 'mcq_id'
 
     def search_q(self, s):
         return Q(statement__icontains=s)
