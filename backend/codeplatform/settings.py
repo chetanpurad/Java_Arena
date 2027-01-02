@@ -113,6 +113,9 @@ DATABASES = {
     'default': dj_database_url.parse(
         config('DATABASE_URL', default=f"sqlite:///{(BASE_DIR / 'db.sqlite3').as_posix()}"),
         conn_max_age=600,
+        # Neon closes connections when nobody has used the website for a few minutes. Without this check the
+        # next request on such a connection fails with an error page.
+        conn_health_checks=True,
         ssl_require=config('DATABASE_SSL', default=False, cast=bool),
     )
 }

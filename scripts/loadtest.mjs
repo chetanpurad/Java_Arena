@@ -67,7 +67,7 @@ class Browser {
     if (status < 200 || status >= 300) {
       const why = status === 0 ? text : `${status} ${data?.detail ?? (data ? JSON.stringify(data) : 'error page')}`.slice(0, 160);
       if (stat) { stat.failed += 1; const k = `${step}: ${why}`; problems.set(k, (problems.get(k) ?? 0) + 1); }
-      const error = new Failure(status, why); error.data = data;
+      const error = new Failure(status, status === 401 ? why : `${why} (${method} ${path})`); error.data = data;
       throw error;
     }
     return data ?? text;
@@ -81,11 +81,6 @@ class Browser {
         await sleep(Math.min(30_000, 1000 * 2 ** Math.min(n, 4)) * between(0.7, 1.3));
       }
     }
-  }
-
-  async signIn(step, body) {
-    await this.request(step && 'Open the page', 'GET', '/api/auth/csrf/');
-    return this.request(step, 'POST', '/api/auth/login/', body);
   }
 }
 
@@ -143,7 +138,9 @@ async function main() {
   console.log('\nContacting the website (a sleeping free website needs about a minute)...');
   const admin = new Browser(base);
   await admin.retry(null, 'GET', '/api/health/', undefined, Date.now() + 150_000);
-  await admin.signIn(null, { email, password, gate, portal: 'faculty' });
+  const soon = () => Date.now() + 60_000;
+  await admin.retry(null, 'GET', '/api/auth/csrf/', undefined, soon());
+  await admin.retry(null, 'POST', '/api/auth/login/', { email, password, gate, portal: 'faculty' }, soon());
 
   const clean = async () => {
     for (let n = 1; ; n++) {
@@ -153,12 +150,12 @@ async function main() {
   };
   if (args.includes('--clean')) return clean();
 
-  let setup;
-  try { setup = await admin.request(null, 'POST', '/api/auth/loadtest/', { students: count }); } catch (e) {
+  let setup;                                                                 // trying again is safe: the server starts afresh each time
+  try { setup = await admin.retry(null, 'POST', '/api/auth/loadtest/', { students: count }, soon()); } catch (e) {
     if (!e.data?.can_confirm) throw e;
     console.log('\n' + e.data.detail + '\nThe website can be slow for real students during the test.');
     if (!/^y/i.test(await ask('Continue? (y/n): '))) return;
-    setup = await admin.request(null, 'POST', '/api/auth/loadtest/', { students: count, confirm: true });
+    setup = await admin.retry(null, 'POST', '/api/auth/loadtest/', { students: count, confirm: true }, soon());
   }
   try { await run(base, admin, setup, count, minutes, clean); } finally { await clean(); }
   const file = fileURLToPath(new URL('../loadtest-result.txt', import.meta.url));

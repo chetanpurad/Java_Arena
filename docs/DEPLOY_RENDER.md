@@ -22,6 +22,8 @@ You do not need Docker or a running PC. Render builds the service from this repo
 
 1. In Render choose **New > Blueprint** and select your GitHub repository.
    Render reads `render.yaml` and proposes one service called `javaarena`.
+   For a free service, first add the line `plan: free` below `runtime: docker` in `render.yaml`; remove it again after
+   the service exists, so that later pushes do not change the plan you choose in the dashboard.
 2. Fill in the values it asks for:
    - `DATABASE_URL`: the Neon connection string from step 1.
    - `ADMIN_EMAIL`: your email. This becomes the first administrator (faculty) account.

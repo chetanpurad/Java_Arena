@@ -1078,6 +1078,12 @@ class ExamsOnlyTests(Base):
         self.assertEqual(self.upload(self.client_for(self.student), self.sheet(*rows)).status_code, 403)
 
 
+class DatabaseSettingsTests(TestCase):
+    def test_closed_connections_are_noticed(self):
+        from django.db import connection
+        self.assertTrue(connection.settings_dict['CONN_HEALTH_CHECKS'])
+
+
 class LoadTestTests(Base):
     """Pretend students for a load test never mix with real ones and disappear completely."""
     URL = '/api/auth/loadtest/'
