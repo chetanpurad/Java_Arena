@@ -1076,3 +1076,48 @@ class ExamsOnlyTests(Base):
         for bad in (Up('q.xlsx', b'not excel'), Up('q.xls', b'x'), Up('q.pdf', b'x'), self.sheet(['a', 'b'], head=('Name', 'Roll'))):
             self.assertIn('file', self.upload(f, bad).json(), bad.name)
         self.assertEqual(self.upload(self.client_for(self.student), self.sheet(*rows)).status_code, 403)
+
+
+class LoadTestTests(Base):
+    """Pretend students for a load test never mix with real ones and disappear completely."""
+    URL = '/api/auth/loadtest/'
+
+    def test_pretend_students_are_separate_and_removed(self):
+        from django.contrib.sessions.models import Session
+        from questions.models import MCQQuestion
+        a = self.client_for(self.make('admin@x.edu', 'admin'))
+        before = (User.objects.count(), Exam.objects.count(), MCQQuestion.objects.count())
+        for who in (self.faculty, self.student):
+            for call in ('get', 'post', 'delete'):
+                self.assertEqual(getattr(self.client_for(who), call)(self.URL).status_code, 403)
+        for bad in (0, 501, '5', True):
+            self.assertEqual(a.post(self.URL, {'students': bad}, format='json').status_code, 400)
+
+        data = a.post(self.URL, {'students': 3}, format='json').json()
+        self.assertEqual((len(data['students']), len(data['answers'])), (3, 30))
+        real = self.client_for(self.student)
+        self.assertEqual(real.get('/api/exams/').json(), [])                       # no real student sees the examination
+        self.assertEqual(real.post(f"/api/exams/{data['exam']}/start/").status_code, 404)
+
+        c = APIClient()
+        self.assertEqual(c.post('/api/auth/login/', {'usn': 'LOADTEST002', 'password': data['password'], 'portal': 'student'}, format='json').status_code, 200)
+        attempt = c.post(f"/api/exams/{data['exam']}/start/").json()['attempt_id']
+        for eq in list(data['answers'])[:4]:
+            c.put(f'/api/exams/attempts/{attempt}/answers/{eq}/', {'selected_options': [data['answers'][eq]]}, format='json')
+        c.post(f'/api/exams/attempts/{attempt}/submit/')
+        self.assertEqual(float(a.get(self.URL).json()['LOADTEST002']['score']), 4)
+
+        sessions = Session.objects.count()
+        self.assertEqual(a.delete(self.URL).json(), {'removed': 3})
+        self.assertEqual((User.objects.count(), Exam.objects.count(), MCQQuestion.objects.count()), before)
+        self.assertEqual(Session.objects.count(), sessions - 1)                    # only the pretend student was signed out
+        self.assertEqual(a.get(self.URL).status_code, 200)
+
+    def test_not_during_a_real_examination(self):
+        a = self.client_for(self.make('admin@x.edu', 'admin'))
+        exam = self.exam()
+        r = a.post(self.URL, {'students': 1}, format='json')
+        self.assertEqual((r.status_code, r.json()['can_confirm']), (409, True))
+        self.client_for(self.student).post(f'/api/exams/{exam.id}/start/')
+        r = a.post(self.URL, {'students': 1, 'confirm': True}, format='json')      # somebody is writing: no way around it
+        self.assertEqual((r.status_code, 'can_confirm' in r.json()), (409, False))

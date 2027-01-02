@@ -86,3 +86,12 @@ Two things keep Run and Submit quick on a small plan. Both are built automatical
 
 If the always-running compiler ever stops, the site notices, compiles that program the old way and starts
 a new compiler for the next one.
+
+## Load test before a large examination
+
+`scripts/loadtest.bat` (or `node scripts/loadtest.mjs`, Node 20+) lets up to 500 pretend students take an MCQ
+examination on the real website: they sign in, start together, save answers and submit together. It then compares
+all marks with the expected ones, prints a verdict and removes the pretend students and their examination.
+It asks for the website link and an administrator's sign-in; the password is not stored. It refuses to run while a
+student is writing a real examination. If it was interrupted, run `node scripts/loadtest.mjs --clean`.
+It does not test coding questions, full-screen mode or the college network.

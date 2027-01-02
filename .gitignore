@@ -23,6 +23,7 @@ npm-debug.log*
 # Local caches and temp files (kept inside the project folder, off the system drive)
 .cache/
 .tmp/
+loadtest-result.txt
 
 # Editor / OS
 .vscode/

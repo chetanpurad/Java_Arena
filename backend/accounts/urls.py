@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from .loadtest import LoadTestView
 
 urlpatterns = [
     path('csrf/', views.CsrfView.as_view()),
@@ -25,4 +26,5 @@ urlpatterns = [
     path('students/access/', views.StudentAccessView.as_view()),
     path('students/<int:pk>/', views.StudentDetailView.as_view()),
     path('audit/', views.AuditLogView.as_view()),
+    path('loadtest/', LoadTestView.as_view()),
 ]
